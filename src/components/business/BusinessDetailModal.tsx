@@ -308,27 +308,28 @@ export const BusinessDetailModal: React.FC = () => {
               )}
             </div>
 
-            {mainWhatsappHref && (
-              <a
-                href={mainWhatsappHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => trackBusinessMetric(business.id, 'whatsapp_click')}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-md transition-all cursor-pointer shrink-0"
-              >
-                <MessageCircle className="w-4 h-4" />
-                <span>Chamar no WhatsApp</span>
-              </a>
-            )}
-          </div>
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <BusinessShareControls
+                business={business}
+                city={city}
+                categoryName={category?.name}
+                variant="card"
+              />
 
-          {/* City + Direct Company Link & Social Share */}
-          <BusinessShareControls
-            business={business}
-            city={city}
-            categoryName={category?.name}
-            variant="card"
-          />
+              {mainWhatsappHref && (
+                <a
+                  href={mainWhatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => trackBusinessMetric(business.id, 'whatsapp_click')}
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-md transition-all cursor-pointer shrink-0"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>Chamar no WhatsApp</span>
+                </a>
+              )}
+            </div>
+          </div>
 
           {/* Details & Location */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

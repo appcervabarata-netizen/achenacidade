@@ -2559,7 +2559,7 @@ export const AdminScreen: React.FC = () => {
                   <tr>
                     <th className="p-3">Empresa</th>
                     <th className="p-3">Cidade</th>
-                    <th className="p-3">Link &amp; Compartilhar</th>
+                    <th className="p-3">Compartilhar</th>
                     <th className="p-3">Plano Atual</th>
                     <th className="p-3">Cota (Prod+Serv)</th>
                     <th className="p-3">Verificada</th>
