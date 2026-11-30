@@ -32,6 +32,25 @@ import { generateHostGatorPackage, downloadFile } from '../../utils/hostgatorGen
 import { formatBRL, getPlanBillingType, isInviteTrialPlan, isLifetimePlan } from '../../utils/planPricing';
 import { getBusinessLogoUrl } from '../../utils/businessMedia';
 import { BusinessShareControls } from '../common/BusinessShareControls';
+import {
+  AdminColumnOption,
+  AdminTableColumnPicker,
+  useAdminTableColumns,
+} from './AdminTableColumnPicker';
+
+const MODAL_CITY_COLUMNS: AdminColumnOption[] = [
+  { key: 'slug', label: 'Slug' },
+  { key: 'businesses_count', label: 'Empresas' },
+  { key: 'status', label: 'Status' },
+];
+
+const MODAL_BUSINESS_COLUMNS: AdminColumnOption[] = [
+  { key: 'city', label: 'Cidade' },
+  { key: 'share', label: 'Compartilhar' },
+  { key: 'plan', label: 'Plano Atual' },
+  { key: 'products', label: 'Produtos' },
+  { key: 'verified', label: 'Verificada' },
+];
 
 export const AdminModal: React.FC = () => {
   const {
@@ -67,6 +86,8 @@ export const AdminModal: React.FC = () => {
 
   const [editingBusiness, setEditingBusiness] = useState<Business | null>(null);
   const [editingCityId, setEditingCityId] = useState<string | null>(null);
+  const modalCityCols = useAdminTableColumns('admin_modal_cities', MODAL_CITY_COLUMNS);
+  const modalBusinessCols = useAdminTableColumns('admin_modal_businesses', MODAL_BUSINESS_COLUMNS);
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<{
     title: string;
@@ -540,15 +561,22 @@ export const AdminModal: React.FC = () => {
               </form>
 
               {/* Lista de Cidades */}
+              <AdminTableColumnPicker
+                columns={MODAL_CITY_COLUMNS}
+                visibleMap={modalCityCols.visibleMap}
+                onToggle={modalCityCols.toggleColumn}
+                onReset={modalCityCols.resetColumns}
+              />
+
               <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">
                     <tr>
                       <th className="p-3">Cidade / UF</th>
-                      <th className="p-3">Slug</th>
-                      <th className="p-3">Empresas</th>
-                      <th className="p-3">Status</th>
-                      <th className="p-3 text-right">Ações</th>
+                      {modalCityCols.isVisible('slug') && <th className="p-3">Slug</th>}
+                      {modalCityCols.isVisible('businesses_count') && <th className="p-3">Empresas</th>}
+                      {modalCityCols.isVisible('status') && <th className="p-3">Status</th>}
+                      <th className="p-3 text-right sticky right-0 bg-slate-100 dark:bg-slate-800">Ações</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -565,21 +593,27 @@ export const AdminModal: React.FC = () => {
                               </span>
                             )}
                           </td>
-                          <td className="p-3 text-slate-500 font-mono">{city.slug}</td>
-                          <td className="p-3 font-semibold text-slate-700 dark:text-slate-300">{count} empresas</td>
-                          <td className="p-3">
-                            <button
-                              onClick={() => updateCity(city.id, { isActive: !city.isActive })}
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${
-                                city.isActive
-                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                  : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
-                              }`}
-                            >
-                              {city.isActive ? 'Ativa' : 'Inativa'}
-                            </button>
-                          </td>
-                          <td className="p-3 text-right space-x-2">
+                          {modalCityCols.isVisible('slug') && (
+                            <td className="p-3 text-slate-500 font-mono">{city.slug}</td>
+                          )}
+                          {modalCityCols.isVisible('businesses_count') && (
+                            <td className="p-3 font-semibold text-slate-700 dark:text-slate-300">{count} empresas</td>
+                          )}
+                          {modalCityCols.isVisible('status') && (
+                            <td className="p-3">
+                              <button
+                                onClick={() => updateCity(city.id, { isActive: !city.isActive })}
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${
+                                  city.isActive
+                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                    : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                                }`}
+                              >
+                                {city.isActive ? 'Ativa' : 'Inativa'}
+                              </button>
+                            </td>
+                          )}
+                          <td className="p-3 text-right space-x-2 sticky right-0 bg-white dark:bg-slate-900">
                             {!city.isDefault && (
                               <button
                                 type="button"
@@ -1087,17 +1121,26 @@ export const AdminModal: React.FC = () => {
                 Todas as Empresas Cadastradas ({businesses.length})
               </h4>
 
+              <AdminTableColumnPicker
+                columns={MODAL_BUSINESS_COLUMNS}
+                visibleMap={modalBusinessCols.visibleMap}
+                onToggle={modalBusinessCols.toggleColumn}
+                onReset={modalBusinessCols.resetColumns}
+              />
+
               <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">
                     <tr>
-                      <th className="p-3">Empresa</th>
-                      <th className="p-3">Cidade</th>
-                      <th className="p-3">Compartilhar</th>
-                      <th className="p-3">Plano Atual</th>
-                      <th className="p-3">Produtos</th>
-                      <th className="p-3">Verificada</th>
-                      <th className="p-3 text-right">Ações</th>
+                      <th className="p-2.5">Empresa</th>
+                      {modalBusinessCols.isVisible('city') && <th className="p-2.5">Cidade</th>}
+                      {modalBusinessCols.isVisible('share') && <th className="p-2.5">Compartilhar</th>}
+                      {modalBusinessCols.isVisible('plan') && <th className="p-2.5">Plano Atual</th>}
+                      {modalBusinessCols.isVisible('products') && <th className="p-2.5">Produtos</th>}
+                      {modalBusinessCols.isVisible('verified') && <th className="p-2.5">Verificada</th>}
+                      <th className="p-2.5 text-right sticky right-0 bg-slate-100 dark:bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]">
+                        Ações
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -1108,73 +1151,87 @@ export const AdminModal: React.FC = () => {
 
                       return (
                         <tr key={biz.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                          <td className="p-3 flex items-center gap-2">
-                            <div className="w-8 h-8 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shrink-0 flex items-center justify-center">
-                              {getBusinessLogoUrl(biz) ? (
-                                <img
-                                  src={getBusinessLogoUrl(biz)}
-                                  alt={biz.name}
-                                  className="w-full h-full object-cover"
-                                  referrerPolicy="no-referrer"
-                                  onError={(e) => {
-                                    e.currentTarget.style.display = 'none';
-                                  }}
-                                />
-                              ) : (
-                                <Building2 className="w-4 h-4 text-slate-400" />
-                              )}
-                            </div>
-                            <div>
-                              <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                                <span>{biz.name}</span>
-                                {biz.subscriptionStatus === 'cancelled' && (
-                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">
-                                    Desativada
-                                  </span>
+                          <td className="p-2.5 max-w-[220px]">
+                            <div className="flex items-center gap-2">
+                              <div className="w-8 h-8 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shrink-0 flex items-center justify-center">
+                                {getBusinessLogoUrl(biz) ? (
+                                  <img
+                                    src={getBusinessLogoUrl(biz)}
+                                    alt={biz.name}
+                                    className="w-full h-full object-cover"
+                                    referrerPolicy="no-referrer"
+                                    onError={(e) => {
+                                      e.currentTarget.style.display = 'none';
+                                    }}
+                                  />
+                                ) : (
+                                  <Building2 className="w-4 h-4 text-slate-400" />
                                 )}
                               </div>
-                              <span className="text-[10px] text-slate-500">{biz.neighborhood} · {biz.whatsapp}</span>
+                              <div className="min-w-0">
+                                <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
+                                  <span className="truncate">{biz.name}</span>
+                                  {biz.subscriptionStatus === 'cancelled' && (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 shrink-0">
+                                      Desativada
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="text-[10px] text-slate-500 block truncate">
+                                  {biz.neighborhood} · {biz.whatsapp}
+                                </span>
+                              </div>
                             </div>
                           </td>
-                          <td className="p-3 text-slate-600 dark:text-slate-300">{city?.name}</td>
-                          <td className="p-3">
-                            <BusinessShareControls
-                              business={biz}
-                              city={city}
-                              categoryName={categories.find((cat) => cat.id === biz.categoryId)?.name}
-                              variant="compact"
-                              onOpenBusiness={() => openModal('business_detail', biz.id)}
-                            />
-                          </td>
-                          <td className="p-3">
-                            <select
-                              value={biz.planId}
-                              onChange={(e) => updateBusiness(biz.id, { planId: e.target.value })}
-                              className="bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-md px-2 py-1 text-xs cursor-pointer"
-                            >
-                              {plans.map((pl) => (
-                                <option key={pl.id} value={pl.id}>
-                                  {pl.name} ({pl.productLimit} prods)
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="p-3 font-mono font-semibold">
-                            {prodCount} / {currentPlan?.productLimit}
-                          </td>
-                          <td className="p-3">
-                            <button
-                              onClick={() => updateBusiness(biz.id, { isVerified: !biz.isVerified })}
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${
-                                biz.isVerified
-                                  ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-300'
-                                  : 'bg-slate-200 text-slate-600'
-                              }`}
-                            >
-                              {biz.isVerified ? 'Sim' : 'Não'}
-                            </button>
-                          </td>
-                          <td className="p-3 text-right">
+                          {modalBusinessCols.isVisible('city') && (
+                            <td className="p-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap">{city?.name}</td>
+                          )}
+                          {modalBusinessCols.isVisible('share') && (
+                            <td className="p-2.5">
+                              <BusinessShareControls
+                                business={biz}
+                                city={city}
+                                categoryName={categories.find((cat) => cat.id === biz.categoryId)?.name}
+                                variant="compact"
+                                onOpenBusiness={() => openModal('business_detail', biz.id)}
+                              />
+                            </td>
+                          )}
+                          {modalBusinessCols.isVisible('plan') && (
+                            <td className="p-2.5">
+                              <select
+                                value={biz.planId}
+                                onChange={(e) => updateBusiness(biz.id, { planId: e.target.value })}
+                                className="max-w-[140px] w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-md px-2 py-1 text-xs cursor-pointer truncate"
+                              >
+                                {plans.map((pl) => (
+                                  <option key={pl.id} value={pl.id}>
+                                    {pl.name} ({pl.productLimit} prods)
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                          )}
+                          {modalBusinessCols.isVisible('products') && (
+                            <td className="p-2.5 font-mono font-semibold whitespace-nowrap">
+                              {prodCount} / {currentPlan?.productLimit}
+                            </td>
+                          )}
+                          {modalBusinessCols.isVisible('verified') && (
+                            <td className="p-2.5">
+                              <button
+                                onClick={() => updateBusiness(biz.id, { isVerified: !biz.isVerified })}
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${
+                                  biz.isVerified
+                                    ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-300'
+                                    : 'bg-slate-200 text-slate-600'
+                                }`}
+                              >
+                                {biz.isVerified ? 'Sim' : 'Não'}
+                              </button>
+                            </td>
+                          )}
+                          <td className="p-2.5 text-right sticky right-0 bg-white dark:bg-slate-900 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]">
                             <div className="flex items-center justify-end gap-1.5">
                               <button
                                 type="button"

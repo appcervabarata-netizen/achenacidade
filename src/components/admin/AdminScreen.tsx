@@ -58,6 +58,11 @@ import { AdminDatabaseTab } from './AdminDatabaseTab';
 import { AdminGeneralSettingsTab } from './AdminGeneralSettingsTab';
 import { AdminGoogleMapsTab } from './AdminGoogleMapsTab';
 import { AdminGoogleMapsDraftsTab } from './AdminGoogleMapsDraftsTab';
+import {
+  AdminColumnOption,
+  AdminTableColumnPicker,
+  useAdminTableColumns,
+} from './AdminTableColumnPicker';
 import { generateHostGatorPackage, downloadFile } from '../../utils/hostgatorGenerator';
 import { getBusinessLogoUrl } from '../../utils/businessMedia';
 import { BusinessShareControls } from '../common/BusinessShareControls';
@@ -79,6 +84,33 @@ import {
   isLifetimePlan,
   isPaidPlan,
 } from '../../utils/planPricing';
+
+const ADMIN_BUSINESS_COLUMNS: AdminColumnOption[] = [
+  { key: 'city', label: 'Cidade' },
+  { key: 'share', label: 'Compartilhar' },
+  { key: 'plan', label: 'Plano Atual' },
+  { key: 'quota', label: 'Cota (Prod+Serv)' },
+  { key: 'verified', label: 'Verificada' },
+];
+
+const ADMIN_CITY_COLUMNS: AdminColumnOption[] = [
+  { key: 'slug', label: 'Slug' },
+  { key: 'businesses_count', label: 'Empresas' },
+  { key: 'status', label: 'Status' },
+];
+
+const ADMIN_INVITE_COLUMNS: AdminColumnOption[] = [
+  { key: 'recipient', label: 'Destinatário / Loja' },
+  { key: 'uses', label: 'Usos' },
+  { key: 'status', label: 'Status' },
+];
+
+const ADMIN_TRANSACTION_COLUMNS: AdminColumnOption[] = [
+  { key: 'plan', label: 'Plano' },
+  { key: 'method', label: 'Método' },
+  { key: 'amount', label: 'Valor' },
+  { key: 'status', label: 'Status' },
+];
 
 export const AdminScreen: React.FC = () => {
   const {
@@ -190,6 +222,10 @@ export const AdminScreen: React.FC = () => {
   const [businessSearchQuery, setBusinessSearchQuery] = useState('');
   const [businessCityFilter, setBusinessCityFilter] = useState('all');
   const [businessStatusFilter, setBusinessStatusFilter] = useState<'all' | 'active' | 'inactive' | 'no_photo'>('all');
+  const businessCols = useAdminTableColumns('admin_businesses', ADMIN_BUSINESS_COLUMNS);
+  const cityCols = useAdminTableColumns('admin_cities', ADMIN_CITY_COLUMNS);
+  const inviteCols = useAdminTableColumns('admin_invites', ADMIN_INVITE_COLUMNS);
+  const txCols = useAdminTableColumns('admin_transactions', ADMIN_TRANSACTION_COLUMNS);
   const [adminToast, setAdminToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -1237,15 +1273,22 @@ export const AdminScreen: React.FC = () => {
               </div>
             </form>
 
+            <AdminTableColumnPicker
+              columns={ADMIN_CITY_COLUMNS}
+              visibleMap={cityCols.visibleMap}
+              onToggle={cityCols.toggleColumn}
+              onReset={cityCols.resetColumns}
+            />
+
             <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">
                   <tr>
                     <th className="p-3">Cidade / UF</th>
-                    <th className="p-3">Slug</th>
-                    <th className="p-3">Empresas</th>
-                    <th className="p-3">Status</th>
-                    <th className="p-3 text-right">Ações</th>
+                    {cityCols.isVisible('slug') && <th className="p-3">Slug</th>}
+                    {cityCols.isVisible('businesses_count') && <th className="p-3">Empresas</th>}
+                    {cityCols.isVisible('status') && <th className="p-3">Status</th>}
+                    <th className="p-3 text-right sticky right-0 bg-slate-100 dark:bg-slate-800">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -1261,22 +1304,28 @@ export const AdminScreen: React.FC = () => {
                             </span>
                           )}
                         </td>
-                        <td className="p-3 text-slate-500 font-mono">{city.slug}</td>
-                        <td className="p-3 font-semibold text-slate-700 dark:text-slate-300">{count} empresas</td>
-                        <td className="p-3">
-                          <button
-                            type="button"
-                            onClick={() => updateCity(city.id, { isActive: !city.isActive })}
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${
-                              city.isActive
-                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
-                            }`}
-                          >
-                            {city.isActive ? 'Ativa' : 'Inativa'}
-                          </button>
-                        </td>
-                        <td className="p-3 text-right">
+                        {cityCols.isVisible('slug') && (
+                          <td className="p-3 text-slate-500 font-mono">{city.slug}</td>
+                        )}
+                        {cityCols.isVisible('businesses_count') && (
+                          <td className="p-3 font-semibold text-slate-700 dark:text-slate-300">{count} empresas</td>
+                        )}
+                        {cityCols.isVisible('status') && (
+                          <td className="p-3">
+                            <button
+                              type="button"
+                              onClick={() => updateCity(city.id, { isActive: !city.isActive })}
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${
+                                city.isActive
+                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                  : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                              }`}
+                            >
+                              {city.isActive ? 'Ativa' : 'Inativa'}
+                            </button>
+                          </td>
+                        )}
+                        <td className="p-3 text-right sticky right-0 bg-white dark:bg-slate-900">
                           <div className="flex items-center justify-end gap-1.5">
                             {!city.isDefault && (
                               <button
@@ -1698,66 +1747,83 @@ export const AdminScreen: React.FC = () => {
               </form>
 
               {planInvites.length > 0 ? (
-                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">
-                      <tr>
-                        <th className="p-2.5">Código</th>
-                        <th className="p-2.5">Destinatário / Loja Vinculada</th>
-                        <th className="p-2.5">Usos</th>
-                        <th className="p-2.5">Status</th>
-                        <th className="p-2.5 text-right">Compartilhar & Ações</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                      {planInvites.map((inv) => {
-                        const inviteLink =
-                          typeof window !== 'undefined'
-                            ? `${window.location.origin}/?convite=${encodeURIComponent(inv.code)}`
-                            : `/?convite=${inv.code}`;
-                        const isExpiredInv =
-                          !!inv.expiresAt && new Date(`${inv.expiresAt}T23:59:59`).getTime() < Date.now();
-                        const effectiveStatus =
-                          inv.status === 'active' && isExpiredInv ? 'expired' : inv.status;
+                <div>
+                  <AdminTableColumnPicker
+                    columns={ADMIN_INVITE_COLUMNS}
+                    visibleMap={inviteCols.visibleMap}
+                    onToggle={inviteCols.toggleColumn}
+                    onReset={inviteCols.resetColumns}
+                  />
+                  <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">
+                        <tr>
+                          <th className="p-2.5">Código</th>
+                          {inviteCols.isVisible('recipient') && (
+                            <th className="p-2.5">Destinatário / Loja Vinculada</th>
+                          )}
+                          {inviteCols.isVisible('uses') && <th className="p-2.5">Usos</th>}
+                          {inviteCols.isVisible('status') && <th className="p-2.5">Status</th>}
+                          <th className="p-2.5 text-right sticky right-0 bg-slate-50 dark:bg-slate-800">
+                            Compartilhar & Ações
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                        {planInvites.map((inv) => {
+                          const inviteLink =
+                            typeof window !== 'undefined'
+                              ? `${window.location.origin}/?convite=${encodeURIComponent(inv.code)}`
+                              : `/?convite=${inv.code}`;
+                          const isExpiredInv =
+                            !!inv.expiresAt && new Date(`${inv.expiresAt}T23:59:59`).getTime() < Date.now();
+                          const effectiveStatus =
+                            inv.status === 'active' && isExpiredInv ? 'expired' : inv.status;
 
-                        return (
-                          <tr key={inv.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                            <td className="p-2.5 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                              {inv.code}
-                            </td>
-                            <td className="p-2.5 text-slate-600 dark:text-slate-300">
-                              <div className="font-medium">{inv.recipientHint || 'Convite Avulso'}</div>
-                              {inv.redeemedByBusinessName && (
-                                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold block">
-                                  Resgatado por: {inv.redeemedByBusinessName}
-                                </span>
+                          return (
+                            <tr key={inv.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                              <td className="p-2.5 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                                {inv.code}
+                              </td>
+                              {inviteCols.isVisible('recipient') && (
+                                <td className="p-2.5 text-slate-600 dark:text-slate-300">
+                                  <div className="font-medium">{inv.recipientHint || 'Convite Avulso'}</div>
+                                  {inv.redeemedByBusinessName && (
+                                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold block">
+                                      Resgatado por: {inv.redeemedByBusinessName}
+                                    </span>
+                                  )}
+                                </td>
                               )}
-                            </td>
-                            <td className="p-2.5 font-mono tabular-nums text-slate-700 dark:text-slate-300">
-                              {inv.usedCount} / {inv.maxUses}
-                            </td>
-                            <td className="p-2.5">
-                              <span
-                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
-                                  effectiveStatus === 'active'
-                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                                    : effectiveStatus === 'used'
-                                    ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
-                                    : effectiveStatus === 'revoked'
-                                    ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
-                                    : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-400'
-                                }`}
-                              >
-                                {effectiveStatus === 'active'
-                                  ? 'Ativo'
-                                  : effectiveStatus === 'used'
-                                  ? 'Utilizado'
-                                  : effectiveStatus === 'revoked'
-                                  ? 'Revogado'
-                                  : 'Expirado'}
-                              </span>
-                            </td>
-                            <td className="p-2.5 text-right">
+                              {inviteCols.isVisible('uses') && (
+                                <td className="p-2.5 font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                                  {inv.usedCount} / {inv.maxUses}
+                                </td>
+                              )}
+                              {inviteCols.isVisible('status') && (
+                                <td className="p-2.5">
+                                  <span
+                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
+                                      effectiveStatus === 'active'
+                                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                        : effectiveStatus === 'used'
+                                        ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
+                                        : effectiveStatus === 'revoked'
+                                        ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                                        : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-400'
+                                    }`}
+                                  >
+                                    {effectiveStatus === 'active'
+                                      ? 'Ativo'
+                                      : effectiveStatus === 'used'
+                                      ? 'Utilizado'
+                                      : effectiveStatus === 'revoked'
+                                      ? 'Revogado'
+                                      : 'Expirado'}
+                                  </span>
+                                </td>
+                              )}
+                              <td className="p-2.5 text-right sticky right-0 bg-white dark:bg-slate-900">
                               <div className="inline-flex items-center gap-1.5 justify-end">
                                 <button
                                   type="button"
@@ -1818,8 +1884,9 @@ export const AdminScreen: React.FC = () => {
                           </tr>
                         );
                       })}
-                    </tbody>
-                  </table>
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               ) : (
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 text-center text-xs text-slate-500">
@@ -2569,17 +2636,26 @@ export const AdminScreen: React.FC = () => {
               </div>
             </div>
 
+            <AdminTableColumnPicker
+              columns={ADMIN_BUSINESS_COLUMNS}
+              visibleMap={businessCols.visibleMap}
+              onToggle={businessCols.toggleColumn}
+              onReset={businessCols.resetColumns}
+            />
+
             <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">
                   <tr>
-                    <th className="p-3">Empresa</th>
-                    <th className="p-3">Cidade</th>
-                    <th className="p-3">Compartilhar</th>
-                    <th className="p-3">Plano Atual</th>
-                    <th className="p-3">Cota (Prod+Serv)</th>
-                    <th className="p-3">Verificada</th>
-                    <th className="p-3 text-right">Ações</th>
+                    <th className="p-2.5">Empresa</th>
+                    {businessCols.isVisible('city') && <th className="p-2.5">Cidade</th>}
+                    {businessCols.isVisible('share') && <th className="p-2.5">Compartilhar</th>}
+                    {businessCols.isVisible('plan') && <th className="p-2.5">Plano Atual</th>}
+                    {businessCols.isVisible('quota') && <th className="p-2.5">Cota (Prod+Serv)</th>}
+                    {businessCols.isVisible('verified') && <th className="p-2.5">Verificada</th>}
+                    <th className="p-2.5 text-right sticky right-0 bg-slate-100 dark:bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]">
+                      Ações
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -2616,101 +2692,115 @@ export const AdminScreen: React.FC = () => {
                             isDeactivated ? 'bg-rose-50/30 dark:bg-rose-950/10 opacity-75' : ''
                           }`}
                         >
-                          <td className="p-3 flex items-center gap-2.5">
-                            <div className="w-9 h-9 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shrink-0 flex items-center justify-center">
-                              {getBusinessLogoUrl(biz) ? (
-                                <img
-                                  src={getBusinessLogoUrl(biz)}
-                                  alt={biz.name}
-                                  className="w-full h-full object-cover"
-                                  referrerPolicy="no-referrer"
-                                  onError={(e) => {
-                                    e.currentTarget.style.display = 'none';
-                                  }}
-                                />
-                              ) : (
-                                <Building2 className="w-4 h-4 text-slate-400" />
-                              )}
-                            </div>
-                            <div>
-                              <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                                <span>{biz.name}</span>
-                                {biz.isVerified && (
-                                  <span title="Loja Verificada" className="inline-flex">
-                                    <ShieldCheck className="w-3.5 h-3.5 text-blue-600 inline shrink-0" />
-                                  </span>
-                                )}
-                                {isDeactivated && (
-                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">
-                                    Desativada
-                                  </span>
+                          <td className="p-2.5 max-w-[230px]">
+                            <div className="flex items-center gap-2">
+                              <div className="w-8 h-8 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shrink-0 flex items-center justify-center">
+                                {getBusinessLogoUrl(biz) ? (
+                                  <img
+                                    src={getBusinessLogoUrl(biz)}
+                                    alt={biz.name}
+                                    className="w-full h-full object-cover"
+                                    referrerPolicy="no-referrer"
+                                    onError={(e) => {
+                                      e.currentTarget.style.display = 'none';
+                                    }}
+                                  />
+                                ) : (
+                                  <Building2 className="w-4 h-4 text-slate-400" />
                                 )}
                               </div>
-                              <span className="text-[10px] text-slate-500">
-                                {biz.neighborhood ? `${biz.neighborhood} · ` : ''}{biz.whatsapp}
-                                {biz.inviteCode ? ` · Convite: ${biz.inviteCode}` : ''}
-                              </span>
+                              <div className="min-w-0">
+                                <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
+                                  <span className="truncate">{biz.name}</span>
+                                  {biz.isVerified && (
+                                    <span title="Loja Verificada" className="inline-flex shrink-0">
+                                      <ShieldCheck className="w-3.5 h-3.5 text-blue-600 inline" />
+                                    </span>
+                                  )}
+                                  {isDeactivated && (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 shrink-0">
+                                      Desativada
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="text-[10px] text-slate-500 block truncate">
+                                  {biz.neighborhood ? `${biz.neighborhood} · ` : ''}{biz.whatsapp}
+                                  {biz.inviteCode ? ` · Convite: ${biz.inviteCode}` : ''}
+                                </span>
+                              </div>
                             </div>
                           </td>
-                          <td className="p-3 text-slate-600 dark:text-slate-300 font-medium">{city?.name}</td>
-                          <td className="p-3">
-                            <BusinessShareControls
-                              business={biz}
-                              city={city}
-                              categoryName={categories.find((cat) => cat.id === biz.categoryId)?.name}
-                              variant="compact"
-                              onOpenBusiness={() => openModal('business_detail', biz.id)}
-                              onNotify={(msg) => showAdminToast(msg)}
-                            />
-                          </td>
-                          <td className="p-3">
-                            <select
-                              value={biz.planId}
-                              onChange={(e) => {
-                                updateBusiness(biz.id, { planId: e.target.value, subscriptionStatus: 'active' });
-                                setAdminToast(`Plano da empresa "${biz.name}" alterado.`);
-                                setTimeout(() => setAdminToast(null), 3000);
-                              }}
-                              className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md px-2 py-1 text-xs cursor-pointer font-medium"
-                            >
-                              {plans.map((pl) => (
-                                <option key={pl.id} value={pl.id}>
-                                  {pl.name} ({pl.productLimit} itens)
-                                </option>
-                              ))}
-                            </select>
-                            {biz.planExpiresAt && (
-                              <span className="block text-[10px] text-slate-500 mt-0.5 font-mono">
-                                Vence: {biz.planExpiresAt}
+                          {businessCols.isVisible('city') && (
+                            <td className="p-2.5 text-slate-600 dark:text-slate-300 font-medium whitespace-nowrap">
+                              {city?.name}
+                            </td>
+                          )}
+                          {businessCols.isVisible('share') && (
+                            <td className="p-2.5">
+                              <BusinessShareControls
+                                business={biz}
+                                city={city}
+                                categoryName={categories.find((cat) => cat.id === biz.categoryId)?.name}
+                                variant="compact"
+                                onOpenBusiness={() => openModal('business_detail', biz.id)}
+                                onNotify={(msg) => showAdminToast(msg)}
+                              />
+                            </td>
+                          )}
+                          {businessCols.isVisible('plan') && (
+                            <td className="p-2.5">
+                              <select
+                                value={biz.planId}
+                                onChange={(e) => {
+                                  updateBusiness(biz.id, { planId: e.target.value, subscriptionStatus: 'active' });
+                                  setAdminToast(`Plano da empresa "${biz.name}" alterado.`);
+                                  setTimeout(() => setAdminToast(null), 3000);
+                                }}
+                                className="max-w-[140px] w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md px-2 py-1 text-xs cursor-pointer font-medium truncate"
+                              >
+                                {plans.map((pl) => (
+                                  <option key={pl.id} value={pl.id}>
+                                    {pl.name} ({pl.productLimit} itens)
+                                  </option>
+                                ))}
+                              </select>
+                              {biz.planExpiresAt && (
+                                <span className="block text-[10px] text-slate-500 mt-0.5 font-mono">
+                                  Vence: {biz.planExpiresAt}
+                                </span>
+                              )}
+                            </td>
+                          )}
+                          {businessCols.isVisible('quota') && (
+                            <td className="p-2.5 whitespace-nowrap">
+                              <div className={`font-mono tabular-nums font-bold ${quota.isFull ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-white'}`}>
+                                {quota.totalUsed} / {quota.limit}
+                              </div>
+                              <span className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
+                                {quota.productsCount}p · {quota.servicesCount}s
                               </span>
-                            )}
-                          </td>
-                          <td className="p-3">
-                            <div className={`font-mono tabular-nums font-bold ${quota.isFull ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-white'}`}>
-                              {quota.totalUsed} / {quota.limit}
-                            </div>
-                            <span className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
-                              {quota.productsCount}p · {quota.servicesCount}s
-                            </span>
-                          </td>
-                          <td className="p-3">
-                            <button
-                              onClick={() => {
-                                updateBusiness(biz.id, { isVerified: !biz.isVerified });
-                                setAdminToast(`Status de verificação da loja "${biz.name}" atualizado.`);
-                                setTimeout(() => setAdminToast(null), 3000);
-                              }}
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer transition ${
-                                biz.isVerified
-                                  ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-300 hover:bg-blue-200'
-                                  : 'bg-slate-200 text-slate-600 hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-400'
-                              }`}
-                              title="Clique para alternar o selo de verificação"
-                            >
-                              {biz.isVerified ? 'Sim' : 'Não'}
-                            </button>
-                          </td>
-                          <td className="p-3 text-right">
+                            </td>
+                          )}
+                          {businessCols.isVisible('verified') && (
+                            <td className="p-2.5">
+                              <button
+                                onClick={() => {
+                                  updateBusiness(biz.id, { isVerified: !biz.isVerified });
+                                  setAdminToast(`Status de verificação da loja "${biz.name}" atualizado.`);
+                                  setTimeout(() => setAdminToast(null), 3000);
+                                }}
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer transition ${
+                                  biz.isVerified
+                                    ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-300 hover:bg-blue-200'
+                                    : 'bg-slate-200 text-slate-600 hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-400'
+                                }`}
+                                title="Clique para alternar o selo de verificação"
+                              >
+                                {biz.isVerified ? 'Sim' : 'Não'}
+                              </button>
+                            </td>
+                          )}
+                          <td className="p-2.5 text-right sticky right-0 bg-white dark:bg-slate-900 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]">
                             <div className="flex items-center justify-end gap-1.5">
                               {/* Deactivate / Activate Business Button */}
                               <button
@@ -3542,78 +3632,85 @@ export const AdminScreen: React.FC = () => {
                 </div>
               </div>
 
+              <AdminTableColumnPicker
+                columns={ADMIN_TRANSACTION_COLUMNS}
+                visibleMap={txCols.visibleMap}
+                onToggle={txCols.toggleColumn}
+                onReset={txCols.resetColumns}
+              />
+
               <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">
                     <tr>
-                      <th className="p-3">Data / Hora</th>
                       <th className="p-3">Empresa</th>
-                      <th className="p-3">Plano</th>
-                      <th className="p-3">Método</th>
-                      <th className="p-3">Valor</th>
-                      <th className="p-3">ID Mercado Pago</th>
-                      <th className="p-3 text-right">Status</th>
+                      {txCols.isVisible('plan') && <th className="p-3">Plano</th>}
+                      {txCols.isVisible('method') && <th className="p-3">Método</th>}
+                      {txCols.isVisible('amount') && <th className="p-3">Valor</th>}
+                      {txCols.isVisible('status') && <th className="p-3 text-right">Status</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                     {paymentTransactions.map((tx) => (
                       <tr key={tx.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                        <td className="p-3 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                          {tx.createdAt}
-                        </td>
                         <td className="p-3 font-bold text-slate-900 dark:text-white">
                           {tx.businessName}
                         </td>
-                        <td className="p-3">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-bold text-[11px]">
-                              {tx.planName}
+                        {txCols.isVisible('plan') && (
+                          <td className="p-3">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-bold text-[11px]">
+                                {tx.planName}
+                              </span>
+                              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                                {BILLING_CYCLE_META[tx.billingCycle || 'monthly'].shortLabel}
+                                {tx.discountPercent && tx.discountPercent > 0 ? ` (-${tx.discountPercent}%)` : ''}
+                              </span>
+                            </div>
+                          </td>
+                        )}
+                        {txCols.isVisible('method') && (
+                          <td className="p-3">
+                            <span className="inline-flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-300">
+                              {tx.paymentMethod === 'pix' ? (
+                                <>
+                                  <QrCode className="w-3.5 h-3.5 text-emerald-600" />
+                                  <span>PIX</span>
+                                </>
+                              ) : (
+                                <>
+                                  <CreditCard className="w-3.5 h-3.5 text-blue-600" />
+                                  <span>
+                                    Cartão ({tx.cardBrand || 'Crédito'}
+                                    {tx.installments && tx.installments > 1 ? ` · ${tx.installments}x` : ''})
+                                  </span>
+                                </>
+                              )}
                             </span>
-                            <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                              {BILLING_CYCLE_META[tx.billingCycle || 'monthly'].shortLabel}
-                              {tx.discountPercent && tx.discountPercent > 0 ? ` (-${tx.discountPercent}%)` : ''}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="p-3">
-                          <span className="inline-flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-300">
-                            {tx.paymentMethod === 'pix' ? (
-                              <>
-                                <QrCode className="w-3.5 h-3.5 text-emerald-600" />
-                                <span>PIX</span>
-                              </>
+                          </td>
+                        )}
+                        {txCols.isVisible('amount') && (
+                          <td className="p-3 font-mono font-bold tabular-nums text-slate-900 dark:text-white">
+                            {formatBRL(tx.amount)}
+                          </td>
+                        )}
+                        {txCols.isVisible('status') && (
+                          <td className="p-3 text-right">
+                            {tx.status === 'approved' ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                <Check className="w-3 h-3 text-emerald-600" /> Aprovado
+                              </span>
+                            ) : tx.status === 'rejected' ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
+                                Recusado
+                              </span>
                             ) : (
-                              <>
-                                <CreditCard className="w-3.5 h-3.5 text-blue-600" />
-                                <span>
-                                  Cartão ({tx.cardBrand || 'Crédito'}
-                                  {tx.installments && tx.installments > 1 ? ` · ${tx.installments}x` : ''})
-                                </span>
-                              </>
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                                Pendente
+                              </span>
                             )}
-                          </span>
-                        </td>
-                        <td className="p-3 font-mono font-bold tabular-nums text-slate-900 dark:text-white">
-                          {formatBRL(tx.amount)}
-                        </td>
-                        <td className="p-3 font-mono text-[11px] text-slate-500">
-                          {tx.mercadoPagoPaymentId}
-                        </td>
-                        <td className="p-3 text-right">
-                          {tx.status === 'approved' ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                              <Check className="w-3 h-3 text-emerald-600" /> Aprovado
-                            </span>
-                          ) : tx.status === 'rejected' ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
-                              Recusado
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                              Pendente
-                            </span>
-                          )}
-                        </td>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>

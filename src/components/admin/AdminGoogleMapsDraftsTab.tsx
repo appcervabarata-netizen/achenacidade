@@ -35,6 +35,16 @@ import {
   updateGoogleMapsDraftViaApi,
 } from '../../utils/apiSync';
 import { ConfirmModal } from '../common/ConfirmModal';
+import {
+  AdminColumnOption,
+  AdminTableColumnPicker,
+  useAdminTableColumns,
+} from './AdminTableColumnPicker';
+
+const DRAFT_TABLE_COLUMNS: AdminColumnOption[] = [
+  { key: 'category_region', label: 'Categoria & Região' },
+  { key: 'contact_google', label: 'Contato & Google' },
+];
 
 interface AdminGoogleMapsDraftsTabProps {
   onNotify: (message: string) => void;
@@ -94,6 +104,7 @@ export const AdminGoogleMapsDraftsTab: React.FC<AdminGoogleMapsDraftsTabProps> =
 }) => {
   const { authSession, categories, cities, registerApprovedBusinessesFromDrafts } = useDirectory();
   const token = authSession.token || '';
+  const draftCols = useAdminTableColumns('admin_gmaps_drafts', DRAFT_TABLE_COLUMNS);
 
   const [drafts, setDrafts] = useState<GoogleMapsBusinessDraft[]>([]);
   const [counts, setCounts] = useState<GoogleMapsDraftsCounts>(DEFAULT_COUNTS);
@@ -584,17 +595,30 @@ export const AdminGoogleMapsDraftsTab: React.FC<AdminGoogleMapsDraftsTabProps> =
       ) : (
         <>
           {/* Desktop Data Table */}
-          <div className="hidden lg:block rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50 text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                    <th className="py-3 px-4">Empresa & Endereço</th>
-                    <th className="py-3 px-4">Categoria & Região</th>
-                    <th className="py-3 px-4">Contato & Google</th>
-                    <th className="py-3 px-4 text-right">Ações Individuais</th>
-                  </tr>
-                </thead>
+          <div className="hidden lg:block">
+            <AdminTableColumnPicker
+              columns={DRAFT_TABLE_COLUMNS}
+              visibleMap={draftCols.visibleMap}
+              onToggle={draftCols.toggleColumn}
+              onReset={draftCols.resetColumns}
+            />
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      <th className="py-3 px-4">Empresa & Endereço</th>
+                      {draftCols.isVisible('category_region') && (
+                        <th className="py-3 px-4">Categoria & Região</th>
+                      )}
+                      {draftCols.isVisible('contact_google') && (
+                        <th className="py-3 px-4">Contato & Google</th>
+                      )}
+                      <th className="py-3 px-4 text-right sticky right-0 bg-slate-50 dark:bg-slate-950">
+                        Ações Individuais
+                      </th>
+                    </tr>
+                  </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                   {drafts.map((draft) => {
                     const isBusy = busyDraftId === draft.id;
@@ -639,10 +663,6 @@ export const AdminGoogleMapsDraftsTab: React.FC<AdminGoogleMapsDraftsTabProps> =
                                 <span className={draft.photoUrl ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : ''}>
                                   {draft.photoUrl ? 'Com foto URL' : 'Sem foto'}
                                 </span>
-                                <span aria-hidden="true">·</span>
-                                <span className="font-mono tabular-nums">
-                                  {formatDateTimePt(draft.createdAt)}
-                                </span>
                                 {draft.googleMapsUri && (
                                   <>
                                     <span aria-hidden="true">·</span>
@@ -679,41 +699,45 @@ export const AdminGoogleMapsDraftsTab: React.FC<AdminGoogleMapsDraftsTabProps> =
                           </div>
                         </td>
 
-                        <td className="py-3.5 px-4 align-top">
-                          <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                            {getCategoryLabel(draft)}
-                          </div>
-                          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                            {draft.neighborhood || 'Centro'} · {draft.cityName}
-                          </div>
-                        </td>
+                        {draftCols.isVisible('category_region') && (
+                          <td className="py-3.5 px-4 align-top">
+                            <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                              {getCategoryLabel(draft)}
+                            </div>
+                            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                              {draft.neighborhood || 'Centro'} · {draft.cityName}
+                            </div>
+                          </td>
+                        )}
 
-                        <td className="py-3.5 px-4 align-top">
-                          <div className="text-xs font-mono tabular-nums text-slate-700 dark:text-slate-200">
-                            {draft.phone || 'Sem telefone'}
-                          </div>
-                          <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                            {draft.whatsapp && (
-                              <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-semibold">
-                                WhatsApp ativo
-                              </span>
-                            )}
-                            {draft.whatsapp && typeof draft.rating === 'number' && (
-                              <span aria-hidden="true">·</span>
-                            )}
-                            {typeof draft.rating === 'number' && (
-                              <span className="inline-flex items-center gap-1 font-mono tabular-nums text-amber-600 dark:text-amber-400 font-semibold">
-                                <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
-                                {draft.rating.toFixed(1)}
-                                {typeof draft.userRatingCount === 'number'
-                                  ? ` (${draft.userRatingCount})`
-                                  : ''}
-                              </span>
-                            )}
-                          </div>
-                        </td>
+                        {draftCols.isVisible('contact_google') && (
+                          <td className="py-3.5 px-4 align-top">
+                            <div className="text-xs font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                              {draft.phone || 'Sem telefone'}
+                            </div>
+                            <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                              {draft.whatsapp && (
+                                <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-semibold">
+                                  WhatsApp ativo
+                                </span>
+                              )}
+                              {draft.whatsapp && typeof draft.rating === 'number' && (
+                                <span aria-hidden="true">·</span>
+                              )}
+                              {typeof draft.rating === 'number' && (
+                                <span className="inline-flex items-center gap-1 font-mono tabular-nums text-amber-600 dark:text-amber-400 font-semibold">
+                                  <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+                                  {draft.rating.toFixed(1)}
+                                  {typeof draft.userRatingCount === 'number'
+                                    ? ` (${draft.userRatingCount})`
+                                    : ''}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                        )}
 
-                        <td className="py-3.5 px-4 align-middle text-right">
+                        <td className="py-3.5 px-4 align-middle text-right sticky right-0 bg-white dark:bg-slate-900">
                           <div className="inline-flex items-center justify-end gap-2">
                             <button
                               type="button"
@@ -755,6 +779,7 @@ export const AdminGoogleMapsDraftsTab: React.FC<AdminGoogleMapsDraftsTabProps> =
                   })}
                 </tbody>
               </table>
+            </div>
             </div>
           </div>
 
