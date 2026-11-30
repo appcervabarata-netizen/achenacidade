@@ -41,6 +41,7 @@ export const BusinessDetailModal: React.FC = () => {
   const {
     activeModal,
     closeModal,
+    currentView,
     businesses,
     cities,
     categories,
@@ -76,6 +77,9 @@ export const BusinessDetailModal: React.FC = () => {
 
   const business = businesses.find((b) => b.id === activeModal.id);
   if (!business) return null;
+  if (business.subscriptionStatus === 'cancelled' && currentView !== 'admin') {
+    return null;
+  }
 
   const city = cities.find((c) => c.id === business.cityId);
   const category = categories.find((c) => c.id === business.categoryId);

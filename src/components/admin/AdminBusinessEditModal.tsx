@@ -60,6 +60,7 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
     cityId: '',
     categoryId: '',
     planId: '',
+    subscriptionStatus: 'active' as 'active' | 'cancelled',
     isVerified: false,
     phone: '',
     whatsapp: '',
@@ -87,6 +88,7 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
         cityId: business.cityId || (cities[0]?.id ?? ''),
         categoryId: business.categoryId || (categories[0]?.id ?? ''),
         planId: business.planId || (plans[0]?.id ?? ''),
+        subscriptionStatus: business.subscriptionStatus === 'cancelled' ? 'cancelled' : 'active',
         isVerified: !!business.isVerified,
         phone: business.phone || '',
         whatsapp: business.whatsapp || '',
@@ -124,6 +126,7 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
       cityId: formData.cityId,
       categoryId: formData.categoryId,
       planId: formData.planId,
+      subscriptionStatus: formData.subscriptionStatus,
       isVerified: formData.isVerified,
       phone: formData.phone.trim(),
       whatsapp: formData.whatsapp.trim(),
@@ -298,6 +301,54 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
           {/* TAB 1: GERAL & PLANO */}
           {activeTab === 'geral' && (
             <div className="space-y-4">
+              <div
+                className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  formData.subscriptionStatus === 'cancelled'
+                    ? 'bg-rose-50/80 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900'
+                    : 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/60'
+                }`}
+              >
+                <div>
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">
+                    {formData.subscriptionStatus === 'cancelled'
+                      ? 'Empresa Desativada (oculta do site)'
+                      : 'Empresa Ativa (visível no site)'}
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    {formData.subscriptionStatus === 'cancelled'
+                      ? 'Esta empresa e seus itens não aparecem nas buscas nem no catálogo público.'
+                      : 'Desative caso a empresa esteja sem foto ou ainda em ajuste de cadastro.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      subscriptionStatus:
+                        prev.subscriptionStatus === 'cancelled' ? 'active' : 'cancelled',
+                    }))
+                  }
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
+                    formData.subscriptionStatus === 'cancelled'
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                      : 'bg-rose-600 hover:bg-rose-700 text-white'
+                  }`}
+                >
+                  {formData.subscriptionStatus === 'cancelled' ? (
+                    <>
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Ativar no site</span>
+                    </>
+                  ) : (
+                    <>
+                      <EyeOff className="w-3.5 h-3.5" />
+                      <span>Desativar empresa</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">

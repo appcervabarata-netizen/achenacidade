@@ -19,8 +19,13 @@ import {
   defaultPlanDiscountConfig,
   defaultAppGeneralConfig,
 } from '../data/initialData';
-import { applySeoToDocumentHead } from '../utils/seoHelper';
-import { buildBusinessPublicPath, resolveBusinessFromPathname } from '../utils/businessShare';
+import { applyBusinessSeoToDocumentHead, applySeoToDocumentHead } from '../utils/seoHelper';
+import {
+  buildBusinessPublicPath,
+  buildBusinessShareData,
+  resolveBusinessFromPathname,
+} from '../utils/businessShare';
+import { getBusinessLogoUrl } from '../utils/businessMedia';
 import {
   isPushSupported,
   getNotificationPermissionState,
@@ -1701,6 +1706,27 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     id?: string;
   }>({ type: null });
 
+  useEffect(() => {
+    if (activeModal.type === 'business_detail' && activeModal.id) {
+      const biz = businesses.find((b) => b.id === activeModal.id);
+      if (biz) {
+        const city = cities.find((c) => c.id === biz.cityId);
+        const category = categories.find((cat) => cat.id === biz.categoryId);
+        const shareData = buildBusinessShareData(biz, city, category?.name);
+        applyBusinessSeoToDocumentHead({
+          businessId: biz.id,
+          businessName: shareData.businessName,
+          briefDescription: shareData.shortDescription,
+          publicUrl: shareData.publicUrl,
+          hasLogoOrPhoto: Boolean(getBusinessLogoUrl(biz)),
+          fallbackConfig: appGeneralConfig,
+        });
+        return;
+      }
+    }
+    applySeoToDocumentHead(appGeneralConfig);
+  }, [activeModal, appGeneralConfig, businesses, categories, cities]);
+
   // Inspect Service Worker readiness, existing PushManager subscription & SW notification click messages
   useEffect(() => {
     let active = true;
@@ -1785,7 +1811,12 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return;
     }
 
-    const match = resolveBusinessFromPathname(window.location.pathname, businesses, cities);
+    const activeBusinessesForUrl = businesses.filter((b) => b.subscriptionStatus !== 'cancelled');
+    const match = resolveBusinessFromPathname(
+      window.location.pathname,
+      activeBusinessesForUrl,
+      cities
+    );
     initialBusinessUrlHandledRef.current = true;
     if (match) {
       if (match.city) {
@@ -3256,7 +3287,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         } else {
           const urlMatch = resolveBusinessFromPathname(
             window.location.pathname,
-            businesses,
+            businesses.filter((b) => b.subscriptionStatus !== 'cancelled'),
             cities
           );
           setActiveModal(
@@ -3271,7 +3302,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       } else {
         const urlMatch = resolveBusinessFromPathname(
           window.location.pathname,
-          businesses,
+          businesses.filter((b) => b.subscriptionStatus !== 'cancelled'),
           cities
         );
         setActiveModal(

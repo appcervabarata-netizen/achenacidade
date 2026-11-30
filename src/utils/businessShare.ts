@@ -1,4 +1,5 @@
 import type { Business, City } from '../types';
+import { getBusinessLogoUrl } from './businessMedia';
 
 export function toUrlSlug(text: string): string {
   return (text || '')
@@ -53,10 +54,36 @@ export function buildBusinessPublicUrl(
   return `${origin.replace(/\/+$/, '')}${buildBusinessPublicPath(business, city)}`;
 }
 
+export function buildBriefBusinessDescription(
+  business: Pick<Business, 'description' | 'neighborhood'>,
+  city?: Pick<City, 'name' | 'state'> | null,
+  categoryName?: string,
+  maxLength = 140
+): string {
+  const rawDesc = (business.description || '').replace(/\s+/g, ' ').trim();
+  if (rawDesc) {
+    if (rawDesc.length <= maxLength) return rawDesc;
+    const clipped = rawDesc.slice(0, maxLength - 3);
+    const lastSpace = clipped.lastIndexOf(' ');
+    return `${(lastSpace > 40 ? clipped.slice(0, lastSpace) : clipped).trimEnd()}...`;
+  }
+
+  const cityLabel = city ? `${city.name} - ${city.state}` : 'Alagoinhas - BA';
+  const parts = [
+    categoryName?.trim(),
+    business.neighborhood?.trim() ? `${business.neighborhood.trim()}, ${cityLabel}` : cityLabel,
+  ].filter(Boolean);
+  return parts.join(' · ');
+}
+
 export interface BusinessShareData {
   publicPath: string;
   publicUrl: string;
   cityLabel: string;
+  businessName: string;
+  shortDescription: string;
+  logoUrl: string;
+  shareLogoEndpoint: string;
   shareTitle: string;
   shareText: string;
   whatsappUrl: string;
@@ -67,38 +94,61 @@ export interface BusinessShareData {
 }
 
 export function buildBusinessShareData(
-  business: Pick<Business, 'slug' | 'name' | 'id' | 'neighborhood'>,
+  business: Partial<Business> & Pick<Business, 'slug' | 'name' | 'id'>,
   city?: Pick<City, 'slug' | 'name' | 'state'> | null,
   categoryName?: string,
   explicitOrigin?: string
 ): BusinessShareData {
+  const origin =
+    explicitOrigin ||
+    (typeof window !== 'undefined' && window.location.origin
+      ? window.location.origin
+      : 'https://achenacidade.com.br');
+  const cleanOrigin = origin.replace(/\/+$/, '');
   const publicPath = buildBusinessPublicPath(business, city);
-  const publicUrl = buildBusinessPublicUrl(business, city, explicitOrigin);
+  const publicUrl = `${cleanOrigin}${publicPath}`;
   const cityLabel = city ? `${city.name} - ${city.state}` : 'Alagoinhas - BA';
-  const shareTitle = `${business.name} — ${cityLabel} | achenacidade`;
-  const shareText = `Confira ${business.name}${
-    categoryName ? ` (${categoryName})` : ''
-  } em ${cityLabel} no achenacidade:`;
+  const businessName = business.name.trim();
+  const shortDescription = buildBriefBusinessDescription(
+    { description: business.description || '', neighborhood: business.neighborhood || '' },
+    city,
+    categoryName
+  );
+  const resolvedLogo = getBusinessLogoUrl(business);
+  const shareLogoEndpoint = `${cleanOrigin}/api/public/share-logo?businessId=${encodeURIComponent(
+    business.id
+  )}`;
+
+  const shareTitle = businessName;
+  const shareText = shortDescription
+    ? `${businessName}\n${shortDescription}`
+    : businessName;
+
+  const whatsappBody = shortDescription
+    ? `*${businessName}*\n${shortDescription}\n\n${publicUrl}`
+    : `*${businessName}*\n\n${publicUrl}`;
+
+  const xBody = shortDescription ? `${businessName} — ${shortDescription}` : businessName;
 
   return {
     publicPath,
     publicUrl,
     cityLabel,
+    businessName,
+    shortDescription,
+    logoUrl: resolvedLogo || `${cleanOrigin}/logo.png`,
+    shareLogoEndpoint,
     shareTitle,
     shareText,
-    whatsappUrl: `https://wa.me/?text=${encodeURIComponent(`${shareText} ${publicUrl}`)}`,
+    whatsappUrl: `https://wa.me/?text=${encodeURIComponent(whatsappBody)}`,
     facebookUrl: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(publicUrl)}`,
     xUrl: `https://twitter.com/intent/tweet?text=${encodeURIComponent(
-      shareText
+      xBody
     )}&url=${encodeURIComponent(publicUrl)}`,
     linkedinUrl: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(
       publicUrl
     )}`,
-    instagramCopyText: `📍 ${business.name} (${cityLabel})\n${
-      categoryName ? `${categoryName} · ` : ''
-    }${business.neighborhood || ''}\n🔗 Acesse direto: ${publicUrl}\n\n#achenacidade #${toUrlSlug(
-      city?.name || 'alagoinhas'
-    ).replace(/-/g, '')}`,
+    instagramCopyText: `${businessName}\n${shortDescription}\n${publicUrl}`,
   };
 }
 

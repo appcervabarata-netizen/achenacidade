@@ -291,3 +291,41 @@ export function applySeoToDocumentHead(config: AppGeneralConfig): void {
   }
   jsonLdScript.textContent = JSON.stringify(jsonLdPayload);
 }
+
+export function applyBusinessSeoToDocumentHead(params: {
+  businessId: string;
+  businessName: string;
+  briefDescription: string;
+  publicUrl: string;
+  hasLogoOrPhoto: boolean;
+  fallbackConfig: AppGeneralConfig;
+}): void {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  const origin = window.location.origin;
+  const appName = (params.fallbackConfig.appName || 'achenacidade').trim() || 'achenacidade';
+  const title = params.businessName.trim() || appName;
+  const description =
+    params.briefDescription.trim() ||
+    params.fallbackConfig.seoDescription ||
+    'Confira esta empresa no guia comercial.';
+  const ogImage = params.hasLogoOrPhoto
+    ? `${origin}/api/public/share-logo?businessId=${encodeURIComponent(params.businessId)}`
+    : toAbsoluteUrl(params.fallbackConfig.ogImageUrl || '/logo.png', origin);
+
+  document.title = `${title} | ${appName}`;
+  upsertMetaTag('name', 'description', description);
+  upsertMetaTag('property', 'og:type', 'website');
+  upsertMetaTag('property', 'og:site_name', appName);
+  upsertMetaTag('property', 'og:title', title);
+  upsertMetaTag('property', 'og:description', description);
+  upsertMetaTag('property', 'og:url', params.publicUrl);
+  upsertMetaTag('property', 'og:image', ogImage);
+
+  upsertMetaTag('name', 'twitter:card', 'summary_large_image');
+  upsertMetaTag('name', 'twitter:title', title);
+  upsertMetaTag('name', 'twitter:description', description);
+  upsertMetaTag('name', 'twitter:image', ogImage);
+
+  upsertCanonicalLink(params.publicUrl);
+}
+

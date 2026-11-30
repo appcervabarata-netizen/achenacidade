@@ -189,6 +189,7 @@ export const AdminScreen: React.FC = () => {
   const [editingBusiness, setEditingBusiness] = useState<Business | null>(null);
   const [businessSearchQuery, setBusinessSearchQuery] = useState('');
   const [businessCityFilter, setBusinessCityFilter] = useState('all');
+  const [businessStatusFilter, setBusinessStatusFilter] = useState<'all' | 'active' | 'inactive' | 'no_photo'>('all');
   const [adminToast, setAdminToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -2550,6 +2551,21 @@ export const AdminScreen: React.FC = () => {
                     </option>
                   ))}
                 </select>
+
+                <select
+                  value={businessStatusFilter}
+                  onChange={(e) =>
+                    setBusinessStatusFilter(
+                      e.target.value as 'all' | 'active' | 'inactive' | 'no_photo'
+                    )
+                  }
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white outline-none cursor-pointer"
+                >
+                  <option value="all">Todos os Status</option>
+                  <option value="active">Ativas no site</option>
+                  <option value="inactive">Desativadas (ocultas)</option>
+                  <option value="no_photo">Sem foto / logo</option>
+                </select>
               </div>
             </div>
 
@@ -2578,14 +2594,28 @@ export const AdminScreen: React.FC = () => {
                         b.ownerEmail?.toLowerCase().includes(query) ||
                         b.email?.toLowerCase().includes(query);
                       const matchesCity = businessCityFilter === 'all' || b.cityId === businessCityFilter;
-                      return matchesSearch && matchesCity;
+                      const matchesStatus =
+                        businessStatusFilter === 'all'
+                          ? true
+                          : businessStatusFilter === 'active'
+                          ? b.subscriptionStatus !== 'cancelled'
+                          : businessStatusFilter === 'inactive'
+                          ? b.subscriptionStatus === 'cancelled'
+                          : !getBusinessLogoUrl(b);
+                      return matchesSearch && matchesCity && matchesStatus;
                     })
                     .map((biz) => {
                       const city = cities.find((c) => c.id === biz.cityId);
                       const quota = getBusinessQuotaUsage(biz.id);
+                      const isDeactivated = biz.subscriptionStatus === 'cancelled';
 
                       return (
-                        <tr key={biz.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                        <tr
+                          key={biz.id}
+                          className={`hover:bg-slate-50 dark:hover:bg-slate-800/50 ${
+                            isDeactivated ? 'bg-rose-50/30 dark:bg-rose-950/10 opacity-75' : ''
+                          }`}
+                        >
                           <td className="p-3 flex items-center gap-2.5">
                             <div className="w-9 h-9 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shrink-0 flex items-center justify-center">
                               {getBusinessLogoUrl(biz) ? (
@@ -2610,9 +2640,9 @@ export const AdminScreen: React.FC = () => {
                                     <ShieldCheck className="w-3.5 h-3.5 text-blue-600 inline shrink-0" />
                                   </span>
                                 )}
-                                {biz.subscriptionStatus === 'cancelled' && (
+                                {isDeactivated && (
                                   <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">
-                                    Pausada
+                                    Desativada
                                   </span>
                                 )}
                               </div>
@@ -2682,6 +2712,42 @@ export const AdminScreen: React.FC = () => {
                           </td>
                           <td className="p-3 text-right">
                             <div className="flex items-center justify-end gap-1.5">
+                              {/* Deactivate / Activate Business Button */}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextStatus = isDeactivated ? 'active' : 'cancelled';
+                                  updateBusiness(biz.id, { subscriptionStatus: nextStatus });
+                                  showAdminToast(
+                                    nextStatus === 'cancelled'
+                                      ? `Empresa "${biz.name}" desativada e oculta do site.`
+                                      : `Empresa "${biz.name}" reativada no site.`
+                                  );
+                                }}
+                                className={`flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold text-xs transition cursor-pointer shadow-2xs whitespace-nowrap ${
+                                  isDeactivated
+                                    ? 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900 text-emerald-700 dark:text-emerald-300'
+                                    : 'bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900 text-amber-800 dark:text-amber-300'
+                                }`}
+                                title={
+                                  isDeactivated
+                                    ? 'Ativar empresa para aparecer no site'
+                                    : 'Desativar empresa para não aparecer no site'
+                                }
+                              >
+                                {isDeactivated ? (
+                                  <>
+                                    <Eye className="w-3 h-3" />
+                                    <span>Ativar</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <EyeOff className="w-3 h-3" />
+                                    <span>Desativar</span>
+                                  </>
+                                )}
+                              </button>
+
                               {/* Edit Business Button */}
                               <button
                                 onClick={() => setEditingBusiness(biz)}

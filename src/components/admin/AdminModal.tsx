@@ -1125,7 +1125,14 @@ export const AdminModal: React.FC = () => {
                               )}
                             </div>
                             <div>
-                              <div className="font-bold text-slate-900 dark:text-white">{biz.name}</div>
+                              <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                                <span>{biz.name}</span>
+                                {biz.subscriptionStatus === 'cancelled' && (
+                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">
+                                    Desativada
+                                  </span>
+                                )}
+                              </div>
                               <span className="text-[10px] text-slate-500">{biz.neighborhood} · {biz.whatsapp}</span>
                             </div>
                           </td>
@@ -1169,6 +1176,37 @@ export const AdminModal: React.FC = () => {
                           </td>
                           <td className="p-3 text-right">
                             <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const isDeactivated = biz.subscriptionStatus === 'cancelled';
+                                  updateBusiness(biz.id, {
+                                    subscriptionStatus: isDeactivated ? 'active' : 'cancelled',
+                                  });
+                                }}
+                                className={`flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold text-xs transition cursor-pointer shadow-2xs whitespace-nowrap ${
+                                  biz.subscriptionStatus === 'cancelled'
+                                    ? 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900 text-emerald-700 dark:text-emerald-300'
+                                    : 'bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900 text-amber-800 dark:text-amber-300'
+                                }`}
+                                title={
+                                  biz.subscriptionStatus === 'cancelled'
+                                    ? 'Ativar empresa para aparecer no site'
+                                    : 'Desativar empresa para não aparecer no site'
+                                }
+                              >
+                                {biz.subscriptionStatus === 'cancelled' ? (
+                                  <>
+                                    <Eye className="w-3 h-3" />
+                                    <span>Ativar</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <EyeOff className="w-3 h-3" />
+                                    <span>Desativar</span>
+                                  </>
+                                )}
+                              </button>
                               <button
                                 onClick={() => setEditingBusiness(biz)}
                                 className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900 text-blue-700 dark:text-blue-300 font-bold text-xs transition cursor-pointer shadow-2xs"

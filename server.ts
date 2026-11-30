@@ -159,7 +159,40 @@ const localBusinessMetrics = new Map<
 const localPlanInvites = new Map<string, DbPlanInvite>();
 const localSettingsMirror = new Map<string, any>();
 const localBusinessDrafts = new Map<string, DbGoogleMapsBusinessDraft>();
-const localBusinessesMirror = new Map<string, { id: string; name: string; slug: string; phone: string }>();
+interface LocalBusinessMirrorEntry {
+  id: string;
+  name: string;
+  slug: string;
+  phone: string;
+  description?: string;
+  logoUrl?: string;
+  photoUrl?: string;
+  coverUrl?: string;
+  cityId?: string;
+  neighborhood?: string;
+  categoryId?: string;
+}
+
+const localBusinessesMirror = new Map<string, LocalBusinessMirrorEntry>();
+
+function upsertLocalBusinessMirror(b: any) {
+  if (!b?.id) return;
+  const id = String(b.id);
+  const existing = localBusinessesMirror.get(id);
+  localBusinessesMirror.set(id, {
+    id,
+    name: b.name !== undefined ? String(b.name || '') : (existing?.name || ''),
+    slug: b.slug !== undefined ? String(b.slug || '') : (existing?.slug || ''),
+    phone: b.phone !== undefined ? String(b.phone || '') : (existing?.phone || ''),
+    description: b.description !== undefined ? String(b.description || '') : existing?.description,
+    logoUrl: b.logoUrl !== undefined ? String(b.logoUrl || '') : (b.logo_url !== undefined ? String(b.logo_url || '') : existing?.logoUrl),
+    photoUrl: b.photoUrl !== undefined ? String(b.photoUrl || '') : (b.photo_url !== undefined ? String(b.photo_url || '') : existing?.photoUrl),
+    coverUrl: b.coverUrl !== undefined ? String(b.coverUrl || '') : (b.cover_url !== undefined ? String(b.cover_url || '') : existing?.coverUrl),
+    cityId: b.cityId !== undefined ? String(b.cityId || '') : existing?.cityId,
+    neighborhood: b.neighborhood !== undefined ? String(b.neighborhood || '') : existing?.neighborhood,
+    categoryId: b.categoryId !== undefined ? String(b.categoryId || '') : existing?.categoryId,
+  });
+}
 
 const DEFAULT_REGIONAL_CITIES: DirectoryCityTarget[] = [
   { id: 'city-1', name: 'Alagoinhas', state: 'BA', isActive: true },
@@ -1003,6 +1036,9 @@ app.get('/api/bootstrap', async (_req, res) => {
       return;
     }
     const data = await readAllDirectoryData();
+    if (Array.isArray(data?.businesses)) {
+      for (const b of data.businesses) upsertLocalBusinessMirror(b);
+    }
     if (data?.settings?.mercadoPagoConfig) {
       localSettingsMirror.set('mercadoPagoConfig', data.settings.mercadoPagoConfig);
     }
@@ -1063,40 +1099,34 @@ app.post('/api/bootstrap/reset', async (req, res) => {
 });
 
 app.put('/api/sync/:collection', async (req, res) => {
+  const { collection } = req.params;
+  const { items } = req.body as { items?: any[] };
+  const safeItems = Array.isArray(items) ? items : [];
+  if (collection === 'categories' && safeItems.length > 0) {
+    localCatalogSnapshot.categories = safeItems.map((c) => ({
+      id: String(c.id || ''),
+      name: String(c.name || ''),
+      slug: String(c.slug || ''),
+    }));
+  } else if (collection === 'cities' && safeItems.length > 0) {
+    localCatalogSnapshot.cities = safeItems.map((c) => ({
+      id: String(c.id || ''),
+      name: String(c.name || ''),
+      state: String(c.state || 'BA'),
+      isActive: Boolean(c.isActive),
+    }));
+  } else if (collection === 'businesses') {
+    for (const b of safeItems) {
+      upsertLocalBusinessMirror(b);
+    }
+  }
+
   if (!isDatabaseConfigured()) {
     res.json({ success: true, databaseEnabled: false });
     return;
   }
 
   try {
-    const { collection } = req.params;
-    const { items } = req.body as { items?: any[] };
-    const safeItems = Array.isArray(items) ? items : [];
-    if (collection === 'categories' && safeItems.length > 0) {
-      localCatalogSnapshot.categories = safeItems.map((c) => ({
-        id: String(c.id || ''),
-        name: String(c.name || ''),
-        slug: String(c.slug || ''),
-      }));
-    } else if (collection === 'cities' && safeItems.length > 0) {
-      localCatalogSnapshot.cities = safeItems.map((c) => ({
-        id: String(c.id || ''),
-        name: String(c.name || ''),
-        state: String(c.state || 'BA'),
-        isActive: Boolean(c.isActive),
-      }));
-    } else if (collection === 'businesses') {
-      for (const b of safeItems) {
-        if (b?.id) {
-          localBusinessesMirror.set(String(b.id), {
-            id: String(b.id),
-            name: String(b.name || ''),
-            slug: String(b.slug || ''),
-            phone: String(b.phone || ''),
-          });
-        }
-      }
-    }
     await syncCollection(collection, safeItems);
     res.json({ success: true, databaseEnabled: true });
   } catch (err) {
@@ -1204,12 +1234,7 @@ app.post('/api/entities/:resource', async (req, res) => {
   const payloadBody = req.body ? { ...req.body } : {};
 
   if (resource === 'businesses' && payloadBody.id) {
-    localBusinessesMirror.set(String(payloadBody.id), {
-      id: String(payloadBody.id),
-      name: String(payloadBody.name || ''),
-      slug: String(payloadBody.slug || ''),
-      phone: String(payloadBody.phone || ''),
-    });
+    upsertLocalBusinessMirror(payloadBody);
     if (payloadBody.planId === 'plan-invite-premium-6m') {
       const adminSess = await resolveSessionFromRequest(req);
       if (!adminSess || adminSess.role !== 'admin') {
@@ -1255,6 +1280,7 @@ app.put('/api/entities/:resource/:id', async (req, res) => {
   const updateBody = req.body ? { ...req.body } : {};
 
   if (resource === 'businesses' && updateBody) {
+    upsertLocalBusinessMirror({ ...updateBody, id });
     if (updateBody.planId === 'plan-invite-premium-6m') {
       const adminSess = await resolveSessionFromRequest(req);
       if (!adminSess || adminSess.role !== 'admin') {
@@ -3691,12 +3717,7 @@ app.post('/api/google-maps/drafts/approve-bulk', async (req, res) => {
       if (!draft || draft.status === 'approved') continue;
 
       const newBusiness = buildApprovedBusinessFromDraft(draft, existingSlugs);
-      localBusinessesMirror.set(newBusiness.id, {
-        id: newBusiness.id,
-        name: newBusiness.name,
-        slug: newBusiness.slug,
-        phone: newBusiness.phone,
-      });
+      upsertLocalBusinessMirror(newBusiness);
 
       if (databaseEnabled) {
         const dbRes = await approveBusinessDraftInDb(draft.id, newBusiness);
@@ -3745,12 +3766,7 @@ app.post('/api/google-maps/drafts/:id/approve', async (req, res) => {
       Array.from(localBusinessesMirror.values()).map((b) => b.slug).filter(Boolean)
     );
     const newBusiness = buildApprovedBusinessFromDraft(draft, existingSlugs);
-    localBusinessesMirror.set(newBusiness.id, {
-      id: newBusiness.id,
-      name: newBusiness.name,
-      slug: newBusiness.slug,
-      phone: newBusiness.phone,
-    });
+    upsertLocalBusinessMirror(newBusiness);
 
     let updatedDraft: DbGoogleMapsBusinessDraft = {
       ...draft,
@@ -3929,6 +3945,238 @@ async function startServer() {
       .catch((err) => console.error('Initial DB connection check failed (will retry on request):', err?.message || err));
   }
 
+  function toShareSlug(text: string): string {
+    return (text || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+  }
+
+  function escapeHtmlAttr(value: string): string {
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  async function findBusinessForShare(businessId: string): Promise<{
+    business: LocalBusinessMirrorEntry | null;
+    cities: DirectoryCityTarget[];
+    categories: DirectoryCategoryTarget[];
+  }> {
+    let found = localBusinessesMirror.get(businessId) || null;
+    let cities = localCatalogSnapshot.cities;
+    let categories = localCatalogSnapshot.categories;
+
+    if (!found && isDatabaseConfigured()) {
+      try {
+        const data = await readAllDirectoryData();
+        if (Array.isArray(data?.cities) && data.cities.length > 0) {
+          cities = data.cities;
+        }
+        if (Array.isArray(data?.categories) && data.categories.length > 0) {
+          categories = data.categories;
+        }
+        if (Array.isArray(data?.businesses)) {
+          for (const b of data.businesses) upsertLocalBusinessMirror(b);
+          found = localBusinessesMirror.get(businessId) || null;
+        }
+      } catch {
+        // fallback silently
+      }
+    }
+
+    return { business: found, cities, categories };
+  }
+
+  async function resolveBusinessShareMetaForPathname(
+    pathname: string,
+    origin: string
+  ): Promise<{ title: string; description: string; imageUrl: string; url: string } | null> {
+    const clean = (pathname || '').replace(/^\/+|\/+$/g, '');
+    if (!clean) return null;
+    const segments = clean.split('/').filter(Boolean).map((s) => decodeURIComponent(s).toLowerCase());
+    if (segments.length === 0 || segments.length > 2) return null;
+    if (segments[0] === 'api' || segments[0] === 'assets' || segments[0] === 'uploads') return null;
+
+    let allBusinesses = Array.from(localBusinessesMirror.values());
+    let cities = localCatalogSnapshot.cities;
+    let categories = localCatalogSnapshot.categories;
+
+    if (allBusinesses.length === 0 && isDatabaseConfigured()) {
+      try {
+        const data = await readAllDirectoryData();
+        if (Array.isArray(data?.businesses)) {
+          for (const b of data.businesses) upsertLocalBusinessMirror(b);
+          allBusinesses = Array.from(localBusinessesMirror.values());
+        }
+        if (Array.isArray(data?.cities) && data.cities.length > 0) cities = data.cities;
+        if (Array.isArray(data?.categories) && data.categories.length > 0) categories = data.categories;
+      } catch {
+        // ignore
+      }
+    }
+
+    if (allBusinesses.length === 0) return null;
+
+    let matched: LocalBusinessMirrorEntry | undefined;
+    if (segments.length === 1) {
+      const reserved = new Set(['loginadmin', 'socio-fundador', 'anunciar-banner', 'api', 'loja', 'assets']);
+      if (reserved.has(segments[0])) return null;
+      matched = allBusinesses.find((b) => toShareSlug(b.slug || '') === segments[0] || b.id.toLowerCase() === segments[0]);
+    } else if (segments.length === 2) {
+      const [firstSeg, secondSeg] = segments;
+      if (firstSeg === 'loja') {
+        matched = allBusinesses.find((b) => toShareSlug(b.slug || '') === secondSeg || b.id.toLowerCase() === secondSeg);
+      } else {
+        const matchedCity = cities.find(
+          (c) => toShareSlug(`${c.name}-${c.state}`) === firstSeg || toShareSlug(c.name) === firstSeg
+        );
+        matched =
+          allBusinesses.find(
+            (b) =>
+              (toShareSlug(b.slug || '') === secondSeg ||
+                toShareSlug(b.name || '') === secondSeg ||
+                b.id.toLowerCase() === secondSeg) &&
+              (!matchedCity || b.cityId === matchedCity.id)
+          ) ||
+          allBusinesses.find((b) => toShareSlug(b.slug || '') === secondSeg || b.id.toLowerCase() === secondSeg);
+      }
+    }
+
+    if (!matched) return null;
+
+    const city = cities.find((c) => c.id === matched.cityId) || cities[0];
+    const cityLabel = city ? `${city.name} - ${city.state}` : 'Alagoinhas - BA';
+    const category = categories.find((cat) => cat.id === matched.categoryId);
+    const rawDesc = (matched.description || '').replace(/\s+/g, ' ').trim();
+    const briefDescription = rawDesc
+      ? rawDesc.length <= 140
+        ? rawDesc
+        : `${rawDesc.slice(0, 137).trimEnd()}...`
+      : [category?.name, matched.neighborhood ? `${matched.neighborhood}, ${cityLabel}` : cityLabel]
+          .filter(Boolean)
+          .join(' · ');
+
+    const hasLogo = Boolean((matched.logoUrl || matched.photoUrl || matched.coverUrl || '').trim());
+    const imageUrl = hasLogo
+      ? `${origin}/api/public/share-logo?businessId=${encodeURIComponent(matched.id)}`
+      : `${origin}/logo.png`;
+
+    return {
+      title: matched.name,
+      description: briefDescription,
+      imageUrl,
+      url: `${origin}${pathname}`,
+    };
+  }
+
+  function injectOpenGraphTags(
+    html: string,
+    meta: { title: string; description: string; imageUrl: string; url: string }
+  ): string {
+    const safeTitle = escapeHtmlAttr(meta.title);
+    const safeDesc = escapeHtmlAttr(meta.description);
+    const safeImg = escapeHtmlAttr(meta.imageUrl);
+    const safeUrl = escapeHtmlAttr(meta.url);
+
+    let out = html
+      .replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle} | achenacidade</title>`)
+      .replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i, `<meta name="description" content="${safeDesc}" />`)
+      .replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:title" content="${safeTitle}" />`)
+      .replace(/<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:description" content="${safeDesc}" />`)
+      .replace(/<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:image" content="${safeImg}" />`)
+      .replace(/<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:title" content="${safeTitle}" />`)
+      .replace(/<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:description" content="${safeDesc}" />`)
+      .replace(/<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:image" content="${safeImg}" />`);
+
+    if (!/property="og:url"/i.test(out)) {
+      out = out.replace('</head>', `  <meta property="og:url" content="${safeUrl}" />\n  </head>`);
+    }
+    return out;
+  }
+
+  app.get('/api/public/share-logo', async (req, res) => {
+    const businessId = typeof req.query.businessId === 'string' ? req.query.businessId.trim() : '';
+    const fallbackLogoPath = path.resolve(__dirname, 'public', 'logo.png');
+
+    const sendFallback = () => {
+      if (fs.existsSync(fallbackLogoPath)) {
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.sendFile(fallbackLogoPath);
+        return;
+      }
+      res.status(404).end();
+    };
+
+    if (!businessId) {
+      sendFallback();
+      return;
+    }
+
+    const { business } = await findBusinessForShare(businessId);
+    const rawLogo = (business?.logoUrl || business?.photoUrl || business?.coverUrl || '').trim();
+    if (!rawLogo) {
+      sendFallback();
+      return;
+    }
+
+    const dataUriMatch = rawLogo.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    if (dataUriMatch) {
+      try {
+        const mimeType = dataUriMatch[1];
+        const buffer = Buffer.from(dataUriMatch[2], 'base64');
+        res.setHeader('Content-Type', mimeType);
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.send(buffer);
+        return;
+      } catch {
+        sendFallback();
+        return;
+      }
+    }
+
+    if (rawLogo.startsWith('/uploads/')) {
+      const safeFile = path.basename(rawLogo);
+      const localPath = path.join(UPLOADS_DIR, safeFile);
+      if (fs.existsSync(localPath)) {
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.sendFile(localPath);
+        return;
+      }
+    }
+
+    if (/^https?:\/\//i.test(rawLogo)) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4500);
+        const upstream = await fetch(rawLogo, { signal: controller.signal, redirect: 'follow' });
+        clearTimeout(timer);
+        if (upstream.ok) {
+          const contentType = upstream.headers.get('content-type') || 'image/jpeg';
+          if (contentType.startsWith('image/')) {
+            const arrayBuf = await upstream.arrayBuffer();
+            res.setHeader('Content-Type', contentType);
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+            res.setHeader('Access-Control-Allow-Origin', '*');
+            res.send(Buffer.from(arrayBuf));
+            return;
+          }
+        }
+      } catch {
+        // fallback below
+      }
+    }
+
+    sendFallback();
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -4018,12 +4266,49 @@ export class ErrorOverlay extends (typeof HTMLElement !== "undefined" ? HTMLElem
 `);
     });
 
+    app.use(async (req, res, next) => {
+      if (
+        req.method === 'GET' &&
+        req.headers.accept?.includes('text/html') &&
+        !req.path.startsWith('/api/') &&
+        !req.path.startsWith('/@') &&
+        !path.extname(req.path)
+      ) {
+        try {
+          const origin = `${req.headers['x-forwarded-proto'] || req.protocol}://${req.get('host')}`;
+          const shareMeta = await resolveBusinessShareMetaForPathname(req.path, origin);
+          if (shareMeta) {
+            const rawHtml = fs.readFileSync(path.resolve(__dirname, 'index.html'), 'utf-8');
+            const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+            const injected = injectOpenGraphTags(transformed, shareMeta);
+            res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(injected);
+            return;
+          }
+        } catch {
+          // Fall back to standard vite middleware
+        }
+      }
+      next();
+    });
+
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+    app.get('*', async (req, res) => {
+      const indexFile = path.join(distPath, 'index.html');
+      try {
+        const origin = `${req.headers['x-forwarded-proto'] || req.protocol}://${req.get('host')}`;
+        const shareMeta = await resolveBusinessShareMetaForPathname(req.path, origin);
+        if (shareMeta && fs.existsSync(indexFile)) {
+          const html = fs.readFileSync(indexFile, 'utf-8');
+          res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).send(injectOpenGraphTags(html, shareMeta));
+          return;
+        }
+      } catch {
+        // Fall back to static index.html
+      }
+      res.sendFile(indexFile);
     });
   }
 

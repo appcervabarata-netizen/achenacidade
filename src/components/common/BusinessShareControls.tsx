@@ -4,11 +4,13 @@ import {
   Copy,
   ExternalLink,
   Instagram,
+  Loader2,
   MessageCircle,
   Share2,
 } from 'lucide-react';
 import type { Business, City } from '../../types';
-import { buildBusinessShareData } from '../../utils/businessShare';
+import { buildBusinessShareData, getBusinessSlug } from '../../utils/businessShare';
+import { getBusinessLogoUrl } from '../../utils/businessMedia';
 
 interface BusinessShareControlsProps {
   business: Business;
@@ -19,6 +21,44 @@ interface BusinessShareControlsProps {
   onNotify?: (message: string) => void;
 }
 
+async function fetchBusinessLogoAsFile(
+  directLogoUrl: string,
+  shareLogoUrl: string,
+  fileSlug: string
+): Promise<File | null> {
+  const tryFetchBlob = async (targetUrl: string): Promise<File | null> => {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 2200);
+    try {
+      const res = await fetch(targetUrl, { signal: controller.signal });
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      if (!blob.type.startsWith('image/')) return null;
+      const ext =
+        blob.type === 'image/jpeg'
+          ? 'jpg'
+          : blob.type === 'image/webp'
+          ? 'webp'
+          : 'png';
+      return new File([blob], `${fileSlug || 'empresa'}-logo.${ext}`, {
+        type: blob.type,
+      });
+    } catch {
+      return null;
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+  };
+
+  const trimmed = (directLogoUrl || '').trim();
+  if (trimmed.startsWith('data:image/') || trimmed.startsWith('/')) {
+    const directFile = await tryFetchBlob(trimmed);
+    if (directFile) return directFile;
+  }
+
+  return tryFetchBlob(shareLogoUrl);
+}
+
 export const BusinessShareControls: React.FC<BusinessShareControlsProps> = ({
   business,
   city,
@@ -27,6 +67,7 @@ export const BusinessShareControls: React.FC<BusinessShareControlsProps> = ({
   onNotify,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [isPreparingShare, setIsPreparingShare] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
@@ -68,17 +109,52 @@ export const BusinessShareControls: React.FC<BusinessShareControlsProps> = ({
     }
 
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      setIsPreparingShare(true);
       try {
-        await navigator.share({
-          title: shareData.shareTitle,
-          text: shareData.shareText,
+        const resolvedLogoUrl = getBusinessLogoUrl(business);
+        let logoFile: File | null = null;
+        if (resolvedLogoUrl && typeof navigator.canShare === 'function') {
+          logoFile = await fetchBusinessLogoAsFile(
+            resolvedLogoUrl,
+            shareData.shareLogoEndpoint,
+            getBusinessSlug(business)
+          );
+        }
+
+        const basePayload: ShareData = {
+          title: shareData.businessName,
+          text: `${shareData.businessName}\n${shareData.shortDescription}`,
           url: shareData.publicUrl,
-        });
+        };
+
+        if (
+          logoFile &&
+          typeof navigator.canShare === 'function' &&
+          navigator.canShare({ files: [logoFile], title: basePayload.title, text: basePayload.text })
+        ) {
+          try {
+            await navigator.share({
+              title: shareData.businessName,
+              text: `${shareData.businessName}\n${shareData.shortDescription}\n\n${shareData.publicUrl}`,
+              url: shareData.publicUrl,
+              files: [logoFile],
+            });
+            return;
+          } catch (fileShareErr) {
+            if (fileShareErr instanceof DOMException && fileShareErr.name === 'AbortError') {
+              return;
+            }
+          }
+        }
+
+        await navigator.share(basePayload);
         return;
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') {
           return;
         }
+      } finally {
+        setIsPreparingShare(false);
       }
     }
 
@@ -92,18 +168,21 @@ export const BusinessShareControls: React.FC<BusinessShareControlsProps> = ({
       <button
         type="button"
         onClick={() => void handleShareClick()}
+        disabled={isPreparingShare}
         className={
           isCompact
-            ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-semibold transition cursor-pointer whitespace-nowrap'
-            : 'inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer whitespace-nowrap shrink-0'
+            ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-semibold transition cursor-pointer whitespace-nowrap disabled:opacity-70'
+            : 'inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-70'
         }
       >
-        {copied ? (
+        {isPreparingShare ? (
+          <Loader2 className="w-4 h-4 animate-spin text-blue-600 shrink-0" />
+        ) : copied ? (
           <Check className="w-4 h-4 text-emerald-600 shrink-0" />
         ) : (
           <Share2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
         )}
-        <span>{copied ? 'Link copiado!' : 'Compartilhar empresa'}</span>
+        <span>{copied ? 'Copiado!' : 'Compartilhar empresa'}</span>
       </button>
 
       {menuOpen && (
@@ -146,7 +225,7 @@ export const BusinessShareControls: React.FC<BusinessShareControlsProps> = ({
             onClick={() => {
               void copyText(
                 shareData.instagramCopyText,
-                'Copiado para compartilhar no Instagram!'
+                'Nome, descrição e link copiados para o Instagram!'
               );
               setMenuOpen(false);
             }}
@@ -159,13 +238,16 @@ export const BusinessShareControls: React.FC<BusinessShareControlsProps> = ({
           <button
             type="button"
             onClick={() => {
-              void copyText(shareData.publicUrl, 'Link copiado!');
+              void copyText(
+                `${shareData.businessName}\n${shareData.shortDescription}\n${shareData.publicUrl}`,
+                'Nome, descrição e link copiados!'
+              );
               setMenuOpen(false);
             }}
             className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
           >
             <Copy className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-            <span>Copiar link</span>
+            <span>Copiar</span>
           </button>
         </div>
       )}
