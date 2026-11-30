@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useDirectory } from '../../context/DirectoryContext';
 import { formatBRL } from '../../utils/planPricing';
+import { InstagramCarouselBuilder } from './InstagramCarouselBuilder';
 
 type CreativeCategory = 'moradores' | 'gratuito' | 'vitalicio' | 'convite' | 'lojistas';
 type FormatType = 'feed' | 'stories';
@@ -514,6 +515,7 @@ export const SocialCreativesStudio: React.FC = () => {
     [cityName, founderPriceLabel, founderLimit, freeLimit, firstActiveInviteCode, siteHost]
   );
 
+  const [studioMode, setStudioMode] = useState<'single' | 'carousel'>('single');
   const [categoryFilter, setCategoryFilter] = useState<'all' | CreativeCategory>('all');
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('gratuito-zero-mensalidade');
   const [format, setFormat] = useState<FormatType>('feed');
@@ -1194,24 +1196,67 @@ export const SocialCreativesStudio: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Studio Top Bar */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-orange-500 text-white flex items-center justify-center shadow-xs shrink-0">
-              <Instagram className="w-4 h-4" />
-            </div>
-            <h4 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white font-display">
-              Estúdio de Criativos Instagram & Stories · {cityName}
-            </h4>
+      {/* Studio Mode Switcher: Arte Única vs. Carrosséis & Ideias */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+        <div className="flex items-center gap-2.5 px-1">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-orange-500 text-white flex items-center justify-center shadow-xs shrink-0">
+            <Instagram className="w-4 h-4" />
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Escolha um bloco estratégico (Cadastro Gratuito, Vitalício Sócio Fundador, Divulgação de Convite ou Moradores) e exporte artes 1080px em PNG com legenda pronta.
-          </p>
+          <div>
+            <h4 className="text-sm font-bold text-slate-900 dark:text-white font-display">
+              Estúdio de Criativos Instagram · {cityName}
+            </h4>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Alterne entre artes individuais (Feed/Stories) ou o construtor de carrosséis e ideias.
+            </p>
+          </div>
         </div>
 
-        {/* Category Block Filter Buttons */}
-        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0 self-start">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setStudioMode('single')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+              studioMode === 'single'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+            }`}
+          >
+            <Square className="w-3.5 h-3.5" />
+            <span>Arte Única (Feed & Stories)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setStudioMode('carousel')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+              studioMode === 'carousel'
+                ? 'bg-orange-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Carrosséis & Banco de Ideias</span>
+          </button>
+        </div>
+      </div>
+
+      {studioMode === 'carousel' ? (
+        <InstagramCarouselBuilder />
+      ) : (
+        <>
+          {/* Studio Top Bar */}
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+            <div>
+              <h5 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white font-display">
+                Artes Únicas (Feed 1:1 & Stories 9:16)
+              </h5>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Escolha um bloco estratégico (Cadastro Gratuito, Vitalício Sócio Fundador, Divulgação de Convite ou Moradores) e exporte artes 1080px em PNG com legenda pronta.
+              </p>
+            </div>
+
+            {/* Category Block Filter Buttons */}
+            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0 self-start">
           <button
             type="button"
             onClick={() => setCategoryFilter('all')}
@@ -1944,6 +1989,8 @@ export const SocialCreativesStudio: React.FC = () => {
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

@@ -18,6 +18,7 @@ import {
 import { formatServicePrice, getServiceModeLabel } from '../../utils/serviceFormatters';
 import { cloneWeeklySchedule } from '../../utils/scheduleHelpers';
 import { getBusinessLogoUrl } from '../../utils/businessMedia';
+import { BusinessShareControls } from '../common/BusinessShareControls';
 import serviceTechRepairImg from '../../assets/images/service_tech_repair_1794881238745.jpg';
 import servicePetGroomingImg from '../../assets/images/service_pet_grooming_1794881240613.jpg';
 import serviceCoffeeCateringImg from '../../assets/images/service_coffee_catering_1794881242678.jpg';
@@ -1283,6 +1284,15 @@ export const BusinessPortalScreen: React.FC = () => {
                 </div>
               </div>
             </div>
+
+            {/* Store Public City + Link & Social Share */}
+            <BusinessShareControls
+              business={activeBusiness}
+              city={cities.find((c) => c.id === activeBusiness.cityId)}
+              categoryName={categories.find((cat) => cat.id === activeBusiness.categoryId)?.name}
+              variant="card"
+              onNotify={(msg) => setNotification({ type: 'success', text: msg })}
+            />
 
             {/* Metrics Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">

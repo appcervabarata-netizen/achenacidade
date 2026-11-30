@@ -31,6 +31,7 @@ import { AdminBusinessEditModal } from './AdminBusinessEditModal';
 import { generateHostGatorPackage, downloadFile } from '../../utils/hostgatorGenerator';
 import { formatBRL, getPlanBillingType, isInviteTrialPlan, isLifetimePlan } from '../../utils/planPricing';
 import { getBusinessLogoUrl } from '../../utils/businessMedia';
+import { BusinessShareControls } from '../common/BusinessShareControls';
 
 export const AdminModal: React.FC = () => {
   const {
@@ -50,6 +51,7 @@ export const AdminModal: React.FC = () => {
     deletePlan,
     movePlanOrder,
     businesses,
+    openModal,
     updateBusiness,
     deleteBusiness,
     products,
@@ -1091,6 +1093,7 @@ export const AdminModal: React.FC = () => {
                     <tr>
                       <th className="p-3">Empresa</th>
                       <th className="p-3">Cidade</th>
+                      <th className="p-3">Link &amp; Compartilhar</th>
                       <th className="p-3">Plano Atual</th>
                       <th className="p-3">Produtos</th>
                       <th className="p-3">Verificada</th>
@@ -1127,6 +1130,15 @@ export const AdminModal: React.FC = () => {
                             </div>
                           </td>
                           <td className="p-3 text-slate-600 dark:text-slate-300">{city?.name}</td>
+                          <td className="p-3">
+                            <BusinessShareControls
+                              business={biz}
+                              city={city}
+                              categoryName={categories.find((cat) => cat.id === biz.categoryId)?.name}
+                              variant="compact"
+                              onOpenBusiness={() => openModal('business_detail', biz.id)}
+                            />
+                          </td>
                           <td className="p-3">
                             <select
                               value={biz.planId}

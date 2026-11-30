@@ -20,6 +20,7 @@ import {
   defaultAppGeneralConfig,
 } from '../data/initialData';
 import { applySeoToDocumentHead } from '../utils/seoHelper';
+import { buildBusinessPublicPath, resolveBusinessFromPathname } from '../utils/businessShare';
 import {
   isPushSupported,
   getNotificationPermissionState,
@@ -1775,6 +1776,25 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
   }, []);
 
+  const initialBusinessUrlHandledRef = useRef(false);
+  useEffect(() => {
+    if (initialBusinessUrlHandledRef.current || typeof window === 'undefined') return;
+    if (businesses.length === 0) return;
+    if (isLoginAdminPath() || isFounderSalesPath() || isBannerAdPagePath()) {
+      initialBusinessUrlHandledRef.current = true;
+      return;
+    }
+
+    const match = resolveBusinessFromPathname(window.location.pathname, businesses, cities);
+    initialBusinessUrlHandledRef.current = true;
+    if (match) {
+      if (match.city) {
+        setSelectedCityId(match.city.id);
+      }
+      setActiveModal({ type: 'business_detail', id: match.business.id });
+    }
+  }, [businesses, cities]);
+
   // Auto-dismiss live in-app push toast banner after 7s
   useEffect(() => {
     if (!inAppBannerAlert) return;
@@ -3177,13 +3197,34 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
     }
     setActiveModal({ type, id });
-    window.history.pushState({ view: currentView, modal: type, modalId: id }, '');
+    if (
+      type === 'business_detail' &&
+      id &&
+      currentView !== 'admin' &&
+      currentView !== 'admin_login'
+    ) {
+      const biz = businesses.find((b) => b.id === id);
+      const city = biz ? cities.find((c) => c.id === biz.cityId) : undefined;
+      const targetPath = biz ? buildBusinessPublicPath(biz, city) : undefined;
+      window.history.pushState(
+        { view: currentView, modal: type, modalId: id },
+        '',
+        targetPath
+      );
+    } else {
+      window.history.pushState({ view: currentView, modal: type, modalId: id }, '');
+    }
   };
 
   const closeModal = () => {
     setActiveModal({ type: null });
     if (window.history.state && window.history.state.modal) {
       window.history.back();
+    } else if (
+      typeof window !== 'undefined' &&
+      resolveBusinessFromPathname(window.location.pathname, businesses, cities)
+    ) {
+      window.history.replaceState({ view: currentView, modal: null }, '', '/');
     }
   };
 
@@ -3213,7 +3254,14 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (state.modal) {
           setActiveModal({ type: state.modal, id: state.modalId });
         } else {
-          setActiveModal({ type: null });
+          const urlMatch = resolveBusinessFromPathname(
+            window.location.pathname,
+            businesses,
+            cities
+          );
+          setActiveModal(
+            urlMatch ? { type: 'business_detail', id: urlMatch.business.id } : { type: null }
+          );
         }
         if (state.view && state.view !== 'admin_login') {
           setCurrentViewState(state.view);
@@ -3221,14 +3269,21 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           setCurrentViewState('home');
         }
       } else {
-        setActiveModal({ type: null });
+        const urlMatch = resolveBusinessFromPathname(
+          window.location.pathname,
+          businesses,
+          cities
+        );
+        setActiveModal(
+          urlMatch ? { type: 'business_detail', id: urlMatch.business.id } : { type: null }
+        );
         setCurrentViewState('home');
       }
     };
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [currentView, authSession.isAuthenticated, authSession.role]);
+  }, [currentView, authSession.isAuthenticated, authSession.role, businesses, cities]);
 
   const buildInitialBootstrapPayload = (): DirectoryBootstrapPayload => ({
     cities: initialCities,

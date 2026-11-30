@@ -25,6 +25,7 @@ import {
 import { isFounderPlan } from '../../utils/planPricing';
 import { formatServicePrice, getServiceModeLabel, getServiceWhatsAppMessage } from '../../utils/serviceFormatters';
 import { getBusinessCoverUrl, getBusinessLogoUrl } from '../../utils/businessMedia';
+import { BusinessShareControls } from '../common/BusinessShareControls';
 import {
   normalizeWhatsappUrl,
   formatInstagramUrl,
@@ -320,6 +321,14 @@ export const BusinessDetailModal: React.FC = () => {
               </a>
             )}
           </div>
+
+          {/* City + Direct Company Link & Social Share */}
+          <BusinessShareControls
+            business={business}
+            city={city}
+            categoryName={category?.name}
+            variant="card"
+          />
 
           {/* Details & Location */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

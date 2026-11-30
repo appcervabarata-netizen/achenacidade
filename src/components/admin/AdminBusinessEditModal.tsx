@@ -5,6 +5,8 @@ import { cloneWeeklySchedule, compileWeeklyScheduleSummary } from '../../utils/s
 import { formatBRL, isInviteTrialPlan, isLifetimePlan } from '../../utils/planPricing';
 import { getBusinessLogoUrl } from '../../utils/businessMedia';
 import { normalizeWhatsappUrl } from '../../utils/seoHelper';
+import { BusinessShareControls } from '../common/BusinessShareControls';
+import { buildBusinessPublicPath } from '../../utils/businessShare';
 import {
   X,
   Building2,
@@ -418,10 +420,26 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
                   placeholder="ex: pizzaria-bella-vista"
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-300 font-mono outline-none"
                 />
-                <span className="text-[10px] text-slate-500 mt-1 block">
-                  Usado no link direto: achenacidade.com.br/loja/{formData.slug || 'nome-da-loja'}
+                <span className="text-[10px] text-slate-500 mt-1 block font-mono">
+                  Caminho na cidade:{' '}
+                  {buildBusinessPublicPath(
+                    { id: business.id, name: formData.name || business.name, slug: formData.slug || business.slug },
+                    cities.find((c) => c.id === formData.cityId)
+                  )}
                 </span>
               </div>
+
+              <BusinessShareControls
+                business={{
+                  ...business,
+                  name: formData.name || business.name,
+                  slug: formData.slug || business.slug,
+                  cityId: formData.cityId || business.cityId,
+                }}
+                city={cities.find((c) => c.id === formData.cityId)}
+                categoryName={categories.find((c) => c.id === formData.categoryId)?.name}
+                variant="card"
+              />
             </div>
           )}
 
