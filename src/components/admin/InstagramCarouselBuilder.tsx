@@ -1164,10 +1164,11 @@ export const InstagramCarouselBuilder: React.FC = () => {
       const hasPhoto = slide.bgMode === 'image' && Boolean(slide.bgImage);
       const isLightSurface = !hasPhoto && palette.isLight;
 
-      const [bgImg, logoImg] = await Promise.all([
+      const [bgImg, primaryLogoImg] = await Promise.all([
         hasPhoto && slide.bgImage ? getCachedImage(slide.bgImage) : Promise.resolve(null),
-        getCachedImage('/logo-ache.png'),
+        getCachedImage('/logo.png'),
       ]);
+      const logoImg = primaryLogoImg || (await getCachedImage('/pwa-192x192.png'));
 
       // 1. Background Surface
       if (bgImg) {
@@ -1245,13 +1246,25 @@ export const InstagramCarouselBuilder: React.FC = () => {
       const bottomY = H - (isPortrait ? 64 : 52);
 
       // 3. Header Lockup (Brand + City + Slide Counter)
-      const logoSize = 64;
+      const logoSize = 68;
       if (logoImg) {
         ctx.save();
         ctx.beginPath();
-        ctx.arc(padX + logoSize / 2, topY + logoSize / 2, logoSize / 2 + 3, 0, Math.PI * 2);
+        ctx.arc(padX + logoSize / 2, topY + logoSize / 2, logoSize / 2 + 4, 0, Math.PI * 2);
         ctx.fillStyle = '#FFFFFF';
+        ctx.shadowColor = isLightSurface ? 'rgba(15, 23, 42, 0.14)' : 'rgba(0, 0, 0, 0.28)';
+        ctx.shadowBlur = 16;
         ctx.fill();
+        if (isLightSurface) {
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = '#E2E8F0';
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(padX + logoSize / 2, topY + logoSize / 2, logoSize / 2, 0, Math.PI * 2);
         ctx.clip();
         ctx.drawImage(logoImg, padX, topY, logoSize, logoSize);
         ctx.restore();
