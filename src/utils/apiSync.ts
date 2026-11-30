@@ -1,8 +1,10 @@
 import type {
   AdBanner,
+  AdSenseConfig,
   AdminTheme,
   AppGeneralConfig,
   AuthSession,
+  BioPageConfig,
   Business,
   Category,
   City,
@@ -45,6 +47,8 @@ export interface DirectoryBootstrapPayload {
     emailTemplates?: Record<EmailTemplateKey, EmailTemplate>;
     sessionConfig?: SessionConfig;
     appGeneralConfig?: AppGeneralConfig;
+    bioPageConfig?: BioPageConfig;
+    adSenseConfig?: AdSenseConfig;
   };
 }
 

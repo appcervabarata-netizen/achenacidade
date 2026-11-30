@@ -2,7 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { useDirectory } from '../../context/DirectoryContext';
 import { AppGeneralConfig } from '../../types';
 import { ImageUploadField } from '../common/ImageUploadField';
-import { buildAutoSeoSuggestions, normalizeWhatsappUrl } from '../../utils/seoHelper';
+import {
+  buildAutoSeoSuggestions,
+  extractGoogleAnalyticsId,
+  normalizeWhatsappUrl,
+} from '../../utils/seoHelper';
 import {
   Globe,
   Save,
@@ -24,6 +28,8 @@ import {
   Database,
   ShieldCheck,
   AlertCircle,
+  BarChart3,
+  Download,
 } from 'lucide-react';
 
 interface AdminGeneralSettingsTabProps {
@@ -101,6 +107,7 @@ export const AdminGeneralSettingsTab: React.FC<AdminGeneralSettingsTabProps> = (
   const previewUrl =
     form.canonicalUrl.trim() ||
     (typeof window !== 'undefined' ? window.location.origin : 'https://achenacidade.com.br');
+  const activeGaId = extractGoogleAnalyticsId(form.googleAnalyticsId);
 
   return (
     <form onSubmit={handleSaveAll} className="space-y-6">
@@ -569,17 +576,80 @@ export const AdminGeneralSettingsTab: React.FC<AdminGeneralSettingsTabProps> = (
                 />
               </label>
             </div>
+            <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/40 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                  <BarChart3 className="w-4 h-4 text-orange-600" />
+                  <span>Código do Google Analytics (GA4 / Tag)</span>
+                </label>
+                {activeGaId ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
+                    <CheckCircle2 className="w-3 h-3" />
+                    Ativo: {activeGaId}
+                  </span>
+                ) : (
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Opcional · Cole o ID (G-...) ou o script gtag
+                  </span>
+                )}
+              </div>
+
+              <input
+                type="text"
+                value={form.googleAnalyticsId || ''}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  const extracted =
+                    raw.includes('<script') || raw.includes('gtag(') || raw.includes('googletagmanager')
+                      ? extractGoogleAnalyticsId(raw)
+                      : '';
+                  updateField('googleAnalyticsId', extracted || raw);
+                }}
+                placeholder="Ex: G-XXXXXXXXXX (ou cole a tag completa do Google Analytics)"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:text-sm text-slate-900 dark:text-white font-mono"
+              />
+
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                Assim que você cadastrar o site no Google Analytics e salvar o código <code className="font-mono">G-XXXXXXXXXX</code> aqui, o rastreamento <code className="font-mono">gtag.js</code> será carregado automaticamente em todas as páginas do portal.
+              </p>
+            </div>
           </div>
 
           {/* Right Column: OG Image + Live Google & WhatsApp Share Preview */}
           <div className="lg:col-span-5 space-y-5">
-            <ImageUploadField
-              label="Imagem de Compartilhamento (og:image)"
-              helpText="Exibida ao compartilhar o link no WhatsApp, Facebook e Instagram (recomendado 1200×630)."
-              value={form.ogImageUrl}
-              onChange={(url) => updateField('ogImageUrl', url)}
-              aspectRatio="banner"
-            />
+            <div className="space-y-2.5">
+              <ImageUploadField
+                label="Imagem de Entrada / Compartilhamento (og:image)"
+                helpText="Faça o upload da imagem de entrada (print da página principal em 1200×630px) que aparecerá ao compartilhar o site no WhatsApp, Instagram e Facebook."
+                value={form.ogImageUrl}
+                onChange={(url) => updateField('ogImageUrl', url)}
+                aspectRatio="banner"
+                hideUrlInputByDefault={true}
+                presetSamples={[
+                  { label: 'Print da Página Principal', url: '/og-home-preview.png' },
+                ]}
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-[11px]">
+                <a
+                  href="/og-home-preview.png"
+                  download="achenacidade-print-pagina-principal.png"
+                  className="inline-flex items-center gap-1.5 font-bold text-blue-600 dark:text-blue-400 hover:underline"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Baixar Print da Página Principal (PNG)</span>
+                </a>
+                {form.ogImageUrl !== '/og-home-preview.png' && (
+                  <button
+                    type="button"
+                    onClick={() => updateField('ogImageUrl', '/og-home-preview.png')}
+                    className="font-semibold text-slate-600 dark:text-slate-300 hover:text-orange-600 cursor-pointer"
+                  >
+                    Restaurar Print Padrão
+                  </button>
+                )}
+              </div>
+            </div>
 
             {/* Google Search Snippet Preview */}
             <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 space-y-1.5">

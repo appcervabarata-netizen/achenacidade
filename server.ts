@@ -1042,6 +1042,9 @@ app.get('/api/bootstrap', async (_req, res) => {
     if (data?.settings?.mercadoPagoConfig) {
       localSettingsMirror.set('mercadoPagoConfig', data.settings.mercadoPagoConfig);
     }
+    if (data?.settings?.appGeneralConfig) {
+      localSettingsMirror.set('appGeneralConfig', data.settings.appGeneralConfig);
+    }
     res.json({ databaseEnabled: true, seeded: true, data: sanitizeBootstrapDataForPublic(data) });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Database bootstrap error.';
@@ -4024,7 +4027,7 @@ async function startServer() {
 
     let matched: LocalBusinessMirrorEntry | undefined;
     if (segments.length === 1) {
-      const reserved = new Set(['loginadmin', 'socio-fundador', 'anunciar-banner', 'api', 'loja', 'assets']);
+      const reserved = new Set(['loginadmin', 'socio-fundador', 'anunciar-banner', 'bio', 'api', 'loja', 'assets']);
       if (reserved.has(segments[0])) return null;
       matched = allBusinesses.find((b) => toShareSlug(b.slug || '') === segments[0] || b.id.toLowerCase() === segments[0]);
     } else if (segments.length === 2) {
@@ -4076,7 +4079,7 @@ async function startServer() {
 
   function injectOpenGraphTags(
     html: string,
-    meta: { title: string; description: string; imageUrl: string; url: string }
+    meta: { title: string; description: string; imageUrl: string; url: string; gaId?: string }
   ): string {
     const safeTitle = escapeHtmlAttr(meta.title);
     const safeDesc = escapeHtmlAttr(meta.description);
@@ -4096,7 +4099,53 @@ async function startServer() {
     if (!/property="og:url"/i.test(out)) {
       out = out.replace('</head>', `  <meta property="og:url" content="${safeUrl}" />\n  </head>`);
     }
+
+    const gaMatch = (meta.gaId || '').trim().match(/\b((?:G|GT|UA|AW)-[A-Z0-9]{4,20}(?:-\d+)?)\b/i);
+    if (gaMatch) {
+      const safeGaId = gaMatch[1].toUpperCase();
+      const gaSnippet =
+        `  <script id="achenacidade-ga-src" async data-ga-id="${safeGaId}" src="https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(safeGaId)}"></script>\n` +
+        `  <script id="achenacidade-ga-init" data-ga-id="${safeGaId}">window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);} gtag('js', new Date()); gtag('config', ${JSON.stringify(safeGaId)});</script>\n`;
+      out = out.replace('</head>', `${gaSnippet}</head>`);
+    }
     return out;
+  }
+
+  async function resolveGeneralAppMeta(origin: string): Promise<{
+    title: string;
+    description: string;
+    imageUrl: string;
+    url: string;
+    gaId?: string;
+  } | null> {
+    let cfg = localSettingsMirror.get('appGeneralConfig') as Record<string, any> | undefined;
+    if (!cfg && isDatabaseConfigured()) {
+      try {
+        const data = await readAllDirectoryData();
+        if (data?.settings?.appGeneralConfig) {
+          cfg = data.settings.appGeneralConfig;
+          localSettingsMirror.set('appGeneralConfig', cfg);
+        }
+      } catch {
+        // Ignore transient DB read issues
+      }
+    }
+    if (!cfg) return null;
+    const rawOg = String(cfg.ogImageUrl || '/og-home-preview.png').trim() || '/og-home-preview.png';
+    const resolvedOg = rawOg === '/logo.png' ? '/og-home-preview.png' : rawOg;
+    const imageUrl = /^https?:\/\//i.test(resolvedOg) || resolvedOg.startsWith('data:')
+      ? resolvedOg
+      : `${origin}${resolvedOg.startsWith('/') ? '' : '/'}${resolvedOg}`;
+    return {
+      title: String(cfg.seoTitle || 'achenacidade — Guia Comercial, Lojas e Ofertas Locais'),
+      description: String(
+        cfg.seoDescription ||
+          'Encontre empresas, produtos e serviços na sua cidade. Fale direto pelo WhatsApp com lojas locais e aproveite ofertas exclusivas.'
+      ),
+      imageUrl,
+      url: String(cfg.canonicalUrl || `${origin}/`),
+      gaId: typeof cfg.googleAnalyticsId === 'string' ? cfg.googleAnalyticsId : '',
+    };
   }
 
   app.get('/api/public/share-logo', async (req, res) => {
@@ -4276,7 +4325,9 @@ export class ErrorOverlay extends (typeof HTMLElement !== "undefined" ? HTMLElem
       ) {
         try {
           const origin = `${req.headers['x-forwarded-proto'] || req.protocol}://${req.get('host')}`;
-          const shareMeta = await resolveBusinessShareMetaForPathname(req.path, origin);
+          const shareMeta =
+            (await resolveBusinessShareMetaForPathname(req.path, origin)) ||
+            (await resolveGeneralAppMeta(origin));
           if (shareMeta) {
             const rawHtml = fs.readFileSync(path.resolve(__dirname, 'index.html'), 'utf-8');
             const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
@@ -4299,7 +4350,9 @@ export class ErrorOverlay extends (typeof HTMLElement !== "undefined" ? HTMLElem
       const indexFile = path.join(distPath, 'index.html');
       try {
         const origin = `${req.headers['x-forwarded-proto'] || req.protocol}://${req.get('host')}`;
-        const shareMeta = await resolveBusinessShareMetaForPathname(req.path, origin);
+        const shareMeta =
+          (await resolveBusinessShareMetaForPathname(req.path, origin)) ||
+          (await resolveGeneralAppMeta(origin));
         if (shareMeta && fs.existsSync(indexFile)) {
           const html = fs.readFileSync(indexFile, 'utf-8');
           res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).send(injectOpenGraphTags(html, shareMeta));

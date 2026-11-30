@@ -48,8 +48,9 @@ import {
   Ban,
   Compass,
   ClipboardList,
+  Code2,
 } from 'lucide-react';
-import { AdminTheme, Business, Plan, PlanBillingType, PlanCycleDiscounts, PlanVipTier } from '../../types';
+import { AdSenseConfig, AdminTheme, Business, Plan, PlanBillingType, PlanCycleDiscounts, PlanVipTier } from '../../types';
 import { AdminBusinessEditModal } from './AdminBusinessEditModal';
 import { SocialCreativesStudio } from './SocialCreativesStudio';
 import { AdminSiteModeTab } from './AdminSiteModeTab';
@@ -58,6 +59,7 @@ import { AdminDatabaseTab } from './AdminDatabaseTab';
 import { AdminGeneralSettingsTab } from './AdminGeneralSettingsTab';
 import { AdminGoogleMapsTab } from './AdminGoogleMapsTab';
 import { AdminGoogleMapsDraftsTab } from './AdminGoogleMapsDraftsTab';
+import { AdminBioPageTab } from './AdminBioPageTab';
 import {
   AdminColumnOption,
   AdminTableColumnPicker,
@@ -65,6 +67,7 @@ import {
 } from './AdminTableColumnPicker';
 import { generateHostGatorPackage, downloadFile } from '../../utils/hostgatorGenerator';
 import { getBusinessLogoUrl } from '../../utils/businessMedia';
+import { extractAdSensePublisherId, extractAdSenseSlotId } from '../../utils/seoHelper';
 import { BusinessShareControls } from '../common/BusinessShareControls';
 import {
   changeAdminPasswordViaApi,
@@ -146,6 +149,9 @@ export const AdminScreen: React.FC = () => {
     addBannerPlan,
     updateBannerPlan,
     deleteBannerPlan,
+    adSenseConfig,
+    updateAdSenseConfig,
+    resetAdSenseConfig,
     adminTheme,
     setAdminTheme,
     resetToDemoData,
@@ -171,7 +177,7 @@ export const AdminScreen: React.FC = () => {
 
   // Active admin tab
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'cities' | 'categories' | 'plans' | 'businesses' | 'google_maps' | 'google_maps_drafts' | 'banners' | 'payments' | 'emails' | 'creatives' | 'sitemode' | 'theme' | 'general_seo' | 'security' | 'database' | 'hostgator'
+    'dashboard' | 'cities' | 'categories' | 'plans' | 'businesses' | 'google_maps' | 'google_maps_drafts' | 'banners' | 'payments' | 'emails' | 'creatives' | 'bio_page' | 'sitemode' | 'theme' | 'general_seo' | 'security' | 'database' | 'hostgator'
   >('dashboard');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(true);
   const [pendingMapsDraftsCount, setPendingMapsDraftsCount] = useState<number>(0);
@@ -415,6 +421,39 @@ export const AdminScreen: React.FC = () => {
       description: '',
       highlighted: false,
     });
+  };
+
+  // Google AdSense form state inside Banners tab (disabled by default)
+  const [adSenseForm, setAdSenseForm] = useState<AdSenseConfig>(adSenseConfig);
+  const [adSenseUnsaved, setAdSenseUnsaved] = useState(false);
+
+  useEffect(() => {
+    setAdSenseForm(adSenseConfig);
+    setAdSenseUnsaved(false);
+  }, [adSenseConfig]);
+
+  const handleSaveAdSense = (e: React.FormEvent) => {
+    e.preventDefault();
+    const extractedPub =
+      extractAdSensePublisherId(adSenseForm.publisherId) ||
+      extractAdSensePublisherId(adSenseForm.scriptCode);
+    const nextConfig: AdSenseConfig = {
+      ...adSenseForm,
+      publisherId: extractedPub || adSenseForm.publisherId.trim(),
+      topSlotId: extractAdSenseSlotId(adSenseForm.topSlotId) || adSenseForm.topSlotId.trim(),
+      bottomSlotId: extractAdSenseSlotId(adSenseForm.bottomSlotId) || adSenseForm.bottomSlotId.trim(),
+      rotatingHeaderSlotId:
+        extractAdSenseSlotId(adSenseForm.rotatingHeaderSlotId) ||
+        adSenseForm.rotatingHeaderSlotId.trim(),
+    };
+    updateAdSenseConfig(nextConfig);
+    setAdSenseForm(nextConfig);
+    setAdSenseUnsaved(false);
+    showAdminToast(
+      nextConfig.enabled
+        ? 'Google AdSense salvo e ativado nos espaços disponíveis!'
+        : 'Configurações do Google AdSense salvas (mantido desativado por enquanto).'
+    );
   };
 
   // City form
@@ -938,6 +977,7 @@ export const AdminScreen: React.FC = () => {
           { id: 'payments', label: 'Pagamentos', icon: DollarSign },
           { id: 'emails', label: 'E-mails', icon: Mail, count: emailLogs.length },
           { id: 'creatives', label: 'Criativos', icon: Instagram },
+          { id: 'bio_page', label: 'Página Bio', icon: Link2 },
           { id: 'sitemode', label: 'L & M', icon: Rocket },
           { id: 'theme', label: 'Cores', icon: Palette },
           { id: 'general_seo', label: 'Geral & SEO', icon: Globe },
@@ -3307,6 +3347,191 @@ export const AdminScreen: React.FC = () => {
                 ))}
               </div>
             </div>
+
+            {/* Google AdSense & Scripts Option (Disabled by default until activated) */}
+            <form
+              onSubmit={handleSaveAdSense}
+              className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-5"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center shrink-0">
+                    <Code2 className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Google AdSense &amp; Scripts de Anúncios
+                      </h4>
+                      <span
+                        className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                          adSenseForm.enabled
+                            ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {adSenseForm.enabled ? 'Ativado' : 'Desativado (Reserva)'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Deixe seus scripts e blocos do Google AdSense configurados aqui. Enquanto estiver desativado, nenhum anúncio automático será exibido nos banners.
+                    </p>
+                  </div>
+                </div>
+
+                <label className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 cursor-pointer shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={adSenseForm.enabled}
+                    onChange={(e) => {
+                      setAdSenseForm((prev) => ({ ...prev, enabled: e.target.checked }));
+                      setAdSenseUnsaved(true);
+                    }}
+                    className="w-4 h-4 accent-blue-600 rounded"
+                  />
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                    Ativar AdSense no Portal
+                  </span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    ID do Editor AdSense (Publisher ID)
+                  </label>
+                  <input
+                    type="text"
+                    value={adSenseForm.publisherId}
+                    onChange={(e) => {
+                      setAdSenseForm((prev) => ({ ...prev, publisherId: e.target.value }));
+                      setAdSenseUnsaved(true);
+                    }}
+                    placeholder="Ex: ca-pub-1234567890123456"
+                    className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Preenchido automaticamente se você colar o script completo ao lado.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Script Global do Google AdSense (&lt;head&gt;)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={adSenseForm.scriptCode}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const detectedPub = extractAdSensePublisherId(val);
+                      setAdSenseForm((prev) => ({
+                        ...prev,
+                        scriptCode: val,
+                        publisherId: detectedPub || prev.publisherId,
+                      }));
+                      setAdSenseUnsaved(true);
+                    }}
+                    placeholder={'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-..." crossorigin="anonymous"></script>'}
+                    className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Bloco Topo da Home (Slot ID ou &lt;ins&gt;)
+                  </label>
+                  <input
+                    type="text"
+                    value={adSenseForm.topSlotId}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const parsed = extractAdSenseSlotId(val);
+                      setAdSenseForm((prev) => ({
+                        ...prev,
+                        topSlotId: parsed || val,
+                        topSlotHtml: val.includes('<ins') ? val : prev.topSlotHtml,
+                      }));
+                      setAdSenseUnsaved(true);
+                    }}
+                    placeholder="Ex: 1234567890"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Bloco Rodapé da Home (Slot ID ou &lt;ins&gt;)
+                  </label>
+                  <input
+                    type="text"
+                    value={adSenseForm.bottomSlotId}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const parsed = extractAdSenseSlotId(val);
+                      setAdSenseForm((prev) => ({
+                        ...prev,
+                        bottomSlotId: parsed || val,
+                        bottomSlotHtml: val.includes('<ins') ? val : prev.bottomSlotHtml,
+                      }));
+                      setAdSenseUnsaved(true);
+                    }}
+                    placeholder="Ex: 2345678901"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Bloco Topo Rotativo (Slot ID ou &lt;ins&gt;)
+                  </label>
+                  <input
+                    type="text"
+                    value={adSenseForm.rotatingHeaderSlotId}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const parsed = extractAdSenseSlotId(val);
+                      setAdSenseForm((prev) => ({
+                        ...prev,
+                        rotatingHeaderSlotId: parsed || val,
+                        rotatingHeaderSlotHtml: val.includes('<ins') ? val : prev.rotatingHeaderSlotHtml,
+                      }));
+                      setAdSenseUnsaved(true);
+                    }}
+                    placeholder="Ex: 3456789012"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Os blocos do AdSense aparecem automaticamente nos espaços sem banner patrocinado ativo quando a chave estiver ligada.
+                </p>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetAdSenseConfig();
+                      showAdminToast('Configurações do Google AdSense limpas e desativadas.');
+                    }}
+                    className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                  >
+                    Limpar
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-xs flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>{adSenseUnsaved ? 'Salvar Script AdSense *' : 'Salvar Script AdSense'}</span>
+                  </button>
+                </div>
+              </div>
+            </form>
           </div>
         )}
 
@@ -3745,6 +3970,11 @@ export const AdminScreen: React.FC = () => {
 
         {/* TAB: CRIATIVOS INSTAGRAM & STORIES */}
         {activeTab === 'creatives' && <SocialCreativesStudio />}
+
+        {/* TAB: PÁGINA DE BIO DO INSTAGRAM */}
+        {activeTab === 'bio_page' && (
+          <AdminBioPageTab onNotify={(msg) => showAdminToast(msg)} />
+        )}
 
         {/* TAB: TEMA */}
         {activeTab === 'theme' && (

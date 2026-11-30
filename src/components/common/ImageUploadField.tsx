@@ -10,6 +10,7 @@ interface ImageUploadFieldProps {
   presetSamples?: { label: string; url: string }[];
   aspectRatio?: 'square' | 'banner' | 'icon' | 'rectangle';
   required?: boolean;
+  hideUrlInputByDefault?: boolean;
 }
 
 export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
@@ -20,6 +21,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
   presetSamples = [],
   aspectRatio = 'square',
   required = false,
+  hideUrlInputByDefault = false,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -98,7 +100,11 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
             onClick={() => setShowUrlInput(!showUrlInput)}
             className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
           >
-            {showUrlInput ? 'Mostrar envio de arquivo' : 'Focar apenas no link'}
+            {showUrlInput
+              ? 'Enviar arquivo do computador'
+              : hideUrlInputByDefault
+              ? 'Inserir URL manualmente'
+              : 'Focar apenas no link'}
           </button>
         </div>
       )}
@@ -207,25 +213,27 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
-              URL da imagem:
-            </span>
-            <input
-              type="url"
-              value={isDataUrl ? '' : value}
-              onChange={(e) => {
-                setCustomUrl(e.target.value);
-                onChange(e.target.value);
-              }}
-              placeholder={
-                isDataUrl
-                  ? 'Imagem local carregada (cole uma URL https:// se preferir substituir)'
-                  : 'https://lh3.googleusercontent.com/... ou link direto da foto'
-              }
-              className="flex-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white"
-            />
-          </div>
+          {!hideUrlInputByDefault && (
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+                URL da imagem:
+              </span>
+              <input
+                type="url"
+                value={isDataUrl ? '' : value}
+                onChange={(e) => {
+                  setCustomUrl(e.target.value);
+                  onChange(e.target.value);
+                }}
+                placeholder={
+                  isDataUrl
+                    ? 'Imagem local carregada (cole uma URL https:// se preferir substituir)'
+                    : 'https://lh3.googleusercontent.com/... ou link direto da foto'
+                }
+                className="flex-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white"
+              />
+            </div>
+          )}
 
           {/* Preset Samples (Quick Pick) */}
           {presetSamples.length > 0 && (

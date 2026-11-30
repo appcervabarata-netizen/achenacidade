@@ -15,6 +15,7 @@ const RESERVED_SINGLE_SEGMENTS = new Set([
   'loginadmin',
   'socio-fundador',
   'anunciar-banner',
+  'bio',
   'api',
   'loja',
   'assets',

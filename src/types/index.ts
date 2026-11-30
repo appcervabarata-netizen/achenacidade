@@ -205,6 +205,7 @@ export type AppView =
   | 'plans'
   | 'founder_sales'
   | 'banner_ad_page'
+  | 'bio'
   | 'admin'
   | 'admin_login'
   | 'business_portal'
@@ -407,7 +408,21 @@ export interface AppGeneralConfig {
   canonicalUrl: string;
   twitterHandle: string;
   googleSiteVerification: string;
+  googleAnalyticsId?: string;
   robotsIndex: boolean;
+}
+
+export interface AdSenseConfig {
+  enabled: boolean;
+  publisherId: string;
+  scriptCode: string;
+  autoAdsEnabled: boolean;
+  topSlotId: string;
+  bottomSlotId: string;
+  rotatingHeaderSlotId: string;
+  topSlotHtml?: string;
+  bottomSlotHtml?: string;
+  rotatingHeaderSlotHtml?: string;
 }
 
 export type BusinessMetricEventType = 'view' | 'whatsapp_click' | 'showcase_click';
@@ -523,4 +538,97 @@ export interface GoogleMapsDraftsCounts {
   approved: number;
   rejected: number;
 }
+
+export type BioLogoShape = 'circle' | 'rounded' | 'square';
+export type BioButtonRadius = 'none' | 'sm' | 'md' | 'lg' | 'full';
+export type BioButtonStyle = 'filled' | 'outline' | 'soft' | 'shadow';
+export type BioButtonSize = 'compact' | 'normal' | 'large';
+export type BioSocialIconStyle = 'circle' | 'rounded' | 'minimal';
+export type BioThemePreset =
+  | 'cobalt-brand'
+  | 'clean-light'
+  | 'midnight-dark'
+  | 'sunset-orange'
+  | 'emerald-local'
+  | 'custom';
+
+export type BioActionType =
+  | 'home'
+  | 'plans'
+  | 'founder'
+  | 'invite'
+  | 'whatsapp'
+  | 'register_store'
+  | 'stores'
+  | 'custom_url';
+
+export type BioIconKey =
+  | 'home'
+  | 'plans'
+  | 'crown'
+  | 'ticket'
+  | 'whatsapp'
+  | 'store'
+  | 'sparkles'
+  | 'megaphone'
+  | 'globe'
+  | 'star'
+  | 'gift';
+
+export interface BioLinkButton {
+  id: string;
+  label: string;
+  subtitle?: string;
+  actionType: BioActionType;
+  customUrl?: string;
+  icon: BioIconKey;
+  featured?: boolean;
+  enabled: boolean;
+  customBgColor?: string;
+  customTextColor?: string;
+}
+
+export interface BioSocialButton {
+  id: 'instagram' | 'whatsapp' | 'facebook' | 'youtube' | 'tiktok' | 'linkedin' | 'website';
+  label: string;
+  enabled: boolean;
+  customUrl?: string;
+}
+
+export interface BioPageVisualConfig {
+  themePreset: BioThemePreset;
+  backgroundType: 'gradient' | 'solid';
+  backgroundColor: string;
+  backgroundGradientTo: string;
+  surfaceColor: string;
+  surfaceBorderColor: string;
+  textColor: string;
+  mutedTextColor: string;
+  buttonTextColor: string;
+  accentColor: string;
+  accentTextColor: string;
+  logoShape: BioLogoShape;
+  buttonRadius: BioButtonRadius;
+  buttonStyle: BioButtonStyle;
+  buttonSize: BioButtonSize;
+  socialIconStyle: BioSocialIconStyle;
+  socialIconBgColor: string;
+  socialIconTextColor: string;
+}
+
+export interface BioPageConfig {
+  profileName: string;
+  profileHandle: string;
+  profileBio: string;
+  logoUrl: string;
+  showVerifiedBadge: boolean;
+  showCityLocation: boolean;
+  cityLabelOverride: string;
+  showSocialIconsTop: boolean;
+  socialButtons: BioSocialButton[];
+  links: BioLinkButton[];
+  style: BioPageVisualConfig;
+  footerText: string;
+}
+
 

@@ -1,7 +1,41 @@
 import React, { useState, useEffect } from 'react';
 import { useDirectory } from '../../context/DirectoryContext';
 import { BannerPosition } from '../../types';
+import { extractAdSensePublisherId, extractAdSenseSlotId } from '../../utils/seoHelper';
 import { ChevronLeft, ChevronRight, ExternalLink, Sparkles, Megaphone } from 'lucide-react';
+
+declare global {
+  interface Window {
+    adsbygoogle?: Array<Record<string, unknown>>;
+  }
+}
+
+const AdSenseUnit: React.FC<{ client: string; slot: string }> = ({ client, slot }) => {
+  useEffect(() => {
+    try {
+      window.adsbygoogle = window.adsbygoogle || [];
+      window.adsbygoogle.push({});
+    } catch {
+      // Ignore duplicate or blocked AdSense initialization
+    }
+  }, [client, slot]);
+
+  return (
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 overflow-hidden shadow-xs">
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5 text-center">
+        Publicidade
+      </p>
+      <ins
+        className="adsbygoogle"
+        style={{ display: 'block', minHeight: '90px' }}
+        data-ad-client={client}
+        data-ad-slot={slot}
+        data-ad-format="auto"
+        data-full-width-responsive="true"
+      />
+    </div>
+  );
+};
 
 interface RotatingBannerProps {
   position: BannerPosition;
@@ -9,7 +43,7 @@ interface RotatingBannerProps {
 }
 
 export const RotatingBanner: React.FC<RotatingBannerProps> = ({ position, className = '' }) => {
-  const { banners, selectedCityId, recordBannerClick, setCurrentView } = useDirectory();
+  const { banners, selectedCityId, recordBannerClick, setCurrentView, adSenseConfig } = useDirectory();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
@@ -39,8 +73,28 @@ export const RotatingBanner: React.FC<RotatingBannerProps> = ({ position, classN
     }
   }, [matchingBanners.length, currentIndex]);
 
-  // If no banners are active for this spot, show an invitation spot
+  const adSensePublisherId = extractAdSensePublisherId(
+    adSenseConfig?.publisherId || adSenseConfig?.scriptCode
+  );
+  const rawSlotForPosition =
+    position === 'top'
+      ? adSenseConfig?.topSlotId || adSenseConfig?.topSlotHtml
+      : position === 'bottom'
+      ? adSenseConfig?.bottomSlotId || adSenseConfig?.bottomSlotHtml
+      : adSenseConfig?.rotatingHeaderSlotId || adSenseConfig?.rotatingHeaderSlotHtml;
+  const adSenseSlotId = extractAdSenseSlotId(rawSlotForPosition);
+  const canRenderAdSense = Boolean(adSenseConfig?.enabled && adSensePublisherId && adSenseSlotId);
+
+  // If no banners are active for this spot, render AdSense (if active) or invitation spot
   if (matchingBanners.length === 0) {
+    if (canRenderAdSense) {
+      return (
+        <div className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 my-4 ${className}`}>
+          <AdSenseUnit client={adSensePublisherId} slot={adSenseSlotId} />
+        </div>
+      );
+    }
+
     return (
       <div className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 my-4 ${className}`}>
         <div

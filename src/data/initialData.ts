@@ -1,4 +1,4 @@
-import { City, Category, Plan, Business, Product, Service, AdminTheme, AdBanner, BannerPlan, StoreProductCategory, MercadoPagoConfig, PaymentTransaction, SiteModeConfig, SmtpConfig, EmailTemplate, EmailTemplateKey, PlanDiscountConfig, AppGeneralConfig } from '../types';
+import { City, Category, Plan, Business, Product, Service, AdminTheme, AdBanner, BannerPlan, StoreProductCategory, MercadoPagoConfig, PaymentTransaction, SiteModeConfig, SmtpConfig, EmailTemplate, EmailTemplateKey, PlanDiscountConfig, AppGeneralConfig, AdSenseConfig } from '../types';
 import serviceTechRepairImg from '../assets/images/service_tech_repair_1794881238745.jpg';
 import servicePetGroomingImg from '../assets/images/service_pet_grooming_1794881240613.jpg';
 import serviceCoffeeCateringImg from '../assets/images/service_coffee_catering_1794881242678.jpg';
@@ -1007,9 +1007,23 @@ export const defaultAppGeneralConfig: AppGeneralConfig = {
   seoTitle: 'achenacidade — Guia Comercial, Lojas e Ofertas Locais',
   seoDescription: 'Encontre empresas, produtos e serviços na sua cidade. Fale direto pelo WhatsApp com lojas locais e aproveite ofertas exclusivas.',
   seoKeywords: 'achenacidade, guia comercial, empresas em alagoinhas, lojas locais, produtos, serviços, ofertas whatsapp',
-  ogImageUrl: '/logo.png',
+  ogImageUrl: '/og-home-preview.png',
   canonicalUrl: '',
   twitterHandle: '@achenacidade',
   googleSiteVerification: '',
+  googleAnalyticsId: '',
   robotsIndex: true,
+};
+
+export const defaultAdSenseConfig: AdSenseConfig = {
+  enabled: false,
+  publisherId: '',
+  scriptCode: '',
+  autoAdsEnabled: false,
+  topSlotId: '',
+  bottomSlotId: '',
+  rotatingHeaderSlotId: '',
+  topSlotHtml: '',
+  bottomSlotHtml: '',
+  rotatingHeaderSlotHtml: '',
 };

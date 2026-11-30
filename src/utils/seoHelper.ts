@@ -1,4 +1,4 @@
-import type { AppGeneralConfig, Category, City } from '../types';
+import type { AdSenseConfig, AppGeneralConfig, Category, City } from '../types';
 
 export interface AutoSeoInput {
   appName?: string;
@@ -78,7 +78,7 @@ export function buildAutoSeoSuggestions(input: AutoSeoInput): Pick<
     seoTitle,
     seoDescription,
     seoKeywords: uniqueKeywords,
-    ogImageUrl: (input.ogImageUrl || '').trim() || '/logo.png',
+    ogImageUrl: (input.ogImageUrl || '').trim() || '/og-home-preview.png',
     canonicalUrl: defaultCanonical,
   };
 }
@@ -201,7 +201,7 @@ export function applySeoToDocumentHead(config: AppGeneralConfig): void {
   const description =
     (config.seoDescription || '').trim() ||
     'Encontre empresas, produtos e serviços na sua cidade com contato direto via WhatsApp.';
-  const ogImage = toAbsoluteUrl(config.ogImageUrl || '/logo.png', origin);
+  const ogImage = toAbsoluteUrl(config.ogImageUrl || '/og-home-preview.png', origin);
 
   document.title = title;
   upsertMetaTag('name', 'description', description);
@@ -209,6 +209,7 @@ export function applySeoToDocumentHead(config: AppGeneralConfig): void {
   upsertMetaTag('name', 'robots', config.robotsIndex === false ? 'noindex, nofollow' : 'index, follow');
   upsertMetaTag('name', 'apple-mobile-web-app-title', config.appName || 'achenacidade');
   upsertMetaTag('name', 'google-site-verification', config.googleSiteVerification || '');
+  applyGoogleAnalyticsToDocumentHead(config.googleAnalyticsId);
 
   // Open Graph
   upsertMetaTag('property', 'og:type', 'website');
@@ -310,7 +311,7 @@ export function applyBusinessSeoToDocumentHead(params: {
     'Confira esta empresa no guia comercial.';
   const ogImage = params.hasLogoOrPhoto
     ? `${origin}/api/public/share-logo?businessId=${encodeURIComponent(params.businessId)}`
-    : toAbsoluteUrl(params.fallbackConfig.ogImageUrl || '/logo.png', origin);
+    : toAbsoluteUrl(params.fallbackConfig.ogImageUrl || '/og-home-preview.png', origin);
 
   document.title = `${title} | ${appName}`;
   upsertMetaTag('name', 'description', description);
@@ -327,5 +328,97 @@ export function applyBusinessSeoToDocumentHead(params: {
   upsertMetaTag('name', 'twitter:image', ogImage);
 
   upsertCanonicalLink(params.publicUrl);
+  applyGoogleAnalyticsToDocumentHead(params.fallbackConfig.googleAnalyticsId);
+}
+
+export function extractGoogleAnalyticsId(rawInput?: string): string {
+  const raw = (rawInput || '').trim();
+  if (!raw) return '';
+  const match = raw.match(/\b((?:G|GT|UA|AW)-[A-Z0-9]{4,20}(?:-\d+)?)\b/i);
+  if (!match) return '';
+  return match[1].toUpperCase();
+}
+
+export function applyGoogleAnalyticsToDocumentHead(rawId?: string): void {
+  if (typeof document === 'undefined') return;
+  const gaId = extractGoogleAnalyticsId(rawId);
+  const existingSrc = document.getElementById('achenacidade-ga-src') as HTMLScriptElement | null;
+  const existingInit = document.getElementById('achenacidade-ga-init') as HTMLScriptElement | null;
+
+  if (!gaId) {
+    existingSrc?.remove();
+    existingInit?.remove();
+    return;
+  }
+
+  if (existingSrc?.dataset.gaId === gaId && existingInit?.dataset.gaId === gaId) {
+    return;
+  }
+
+  existingSrc?.remove();
+  existingInit?.remove();
+
+  const srcScript = document.createElement('script');
+  srcScript.id = 'achenacidade-ga-src';
+  srcScript.async = true;
+  srcScript.dataset.gaId = gaId;
+  srcScript.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`;
+  document.head.appendChild(srcScript);
+
+  const initScript = document.createElement('script');
+  initScript.id = 'achenacidade-ga-init';
+  initScript.dataset.gaId = gaId;
+  initScript.textContent = [
+    'window.dataLayer = window.dataLayer || [];',
+    'function gtag(){window.dataLayer.push(arguments);}',
+    "gtag('js', new Date());",
+    `gtag('config', ${JSON.stringify(gaId)});`,
+  ].join('\n');
+  document.head.appendChild(initScript);
+}
+
+export function extractAdSensePublisherId(rawInput?: string): string {
+  const raw = (rawInput || '').trim();
+  if (!raw) return '';
+  const caPubMatch = raw.match(/\b(ca-pub-\d{10,20})\b/i);
+  if (caPubMatch) return caPubMatch[1].toLowerCase();
+  const pubOnlyMatch = raw.match(/\b(pub-\d{10,20})\b/i);
+  if (pubOnlyMatch) return `ca-${pubOnlyMatch[1].toLowerCase()}`;
+  return '';
+}
+
+export function extractAdSenseSlotId(rawInput?: string): string {
+  const raw = (rawInput || '').trim();
+  if (!raw) return '';
+  const attrMatch = raw.match(/data-ad-slot=["']?(\d{6,20})["']?/i);
+  if (attrMatch) return attrMatch[1];
+  const digitsOnly = raw.match(/^\d{6,20}$/);
+  return digitsOnly ? digitsOnly[0] : '';
+}
+
+export function applyAdSenseToDocumentHead(config?: AdSenseConfig): void {
+  if (typeof document === 'undefined') return;
+  const existing = document.getElementById('achenacidade-adsense-src') as HTMLScriptElement | null;
+  const publisherId = config?.enabled
+    ? extractAdSensePublisherId(config.publisherId || config.scriptCode)
+    : '';
+
+  if (!config?.enabled || !publisherId) {
+    existing?.remove();
+    return;
+  }
+
+  if (existing?.dataset.publisherId === publisherId) {
+    return;
+  }
+
+  existing?.remove();
+  const script = document.createElement('script');
+  script.id = 'achenacidade-adsense-src';
+  script.async = true;
+  script.crossOrigin = 'anonymous';
+  script.dataset.publisherId = publisherId;
+  script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(publisherId)}`;
+  document.head.appendChild(script);
 }
 

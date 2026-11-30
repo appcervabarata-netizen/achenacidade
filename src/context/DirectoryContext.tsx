@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
-import { City, Category, Plan, PlanInvite, Business, Product, Service, AdminTheme, AdBanner, BannerPlan, AppView, BusinessPortalTab, StoreProductCategory, SessionConfig, AuthSession, MercadoPagoConfig, PaymentTransaction, PushPreferences, PushAlertLog, SiteMode, SiteModeConfig, LaunchPageConfig, MaintenancePageConfig, SmtpConfig, EmailTemplate, EmailTemplateKey, EmailLogEntry, CheckoutTarget, BillingCycle, PlanDiscountConfig, AppGeneralConfig, BusinessMetricEventType, BusinessMetricsSummary, DailyMetricPoint } from '../types';
+import { City, Category, Plan, PlanInvite, Business, Product, Service, AdminTheme, AdBanner, BannerPlan, AppView, BusinessPortalTab, StoreProductCategory, SessionConfig, AuthSession, MercadoPagoConfig, PaymentTransaction, PushPreferences, PushAlertLog, SiteMode, SiteModeConfig, LaunchPageConfig, MaintenancePageConfig, SmtpConfig, EmailTemplate, EmailTemplateKey, EmailLogEntry, CheckoutTarget, BillingCycle, PlanDiscountConfig, AppGeneralConfig, AdSenseConfig, BioPageConfig, BusinessMetricEventType, BusinessMetricsSummary, DailyMetricPoint } from '../types';
 import {
   initialCities,
   initialCategories,
@@ -18,8 +18,10 @@ import {
   defaultEmailTemplates,
   defaultPlanDiscountConfig,
   defaultAppGeneralConfig,
+  defaultAdSenseConfig,
 } from '../data/initialData';
-import { applyBusinessSeoToDocumentHead, applySeoToDocumentHead } from '../utils/seoHelper';
+import { applyAdSenseToDocumentHead, applyBusinessSeoToDocumentHead, applySeoToDocumentHead } from '../utils/seoHelper';
+import { createDefaultBioPageConfig, mergeBioPageConfig } from '../utils/bioPageDefaults';
 import {
   buildBusinessPublicPath,
   buildBusinessShareData,
@@ -361,6 +363,16 @@ interface DirectoryContextType {
   updateAppGeneralConfig: (updates: Partial<AppGeneralConfig>) => void;
   resetAppGeneralConfig: () => void;
 
+  // Google AdSense & Banner Scripts Config (Persisted in app_settings, disabled by default)
+  adSenseConfig: AdSenseConfig;
+  updateAdSenseConfig: (updates: Partial<AdSenseConfig>) => void;
+  resetAdSenseConfig: () => void;
+
+  // Instagram Bio Link Page Config (Persisted in app_settings)
+  bioPageConfig: BioPageConfig;
+  updateBioPageConfig: (updates: Partial<BioPageConfig>) => void;
+  resetBioPageConfig: () => void;
+
   // Real Business Metrics (Persisted in MySQL & localStorage, starts at 0)
   trackBusinessMetric: (businessId: string, eventType: BusinessMetricEventType) => void;
   getBusinessMetrics: (businessId: string) => BusinessMetricsSummary;
@@ -430,6 +442,12 @@ function isBannerAdPagePath(
   pathname: string = typeof window !== 'undefined' ? window.location.pathname : '/'
 ): boolean {
   return pathname.replace(/\/+$/, '').toLowerCase() === '/anunciar-banner';
+}
+
+function isBioPagePath(
+  pathname: string = typeof window !== 'undefined' ? window.location.pathname : '/'
+): boolean {
+  return pathname.replace(/\/+$/, '').toLowerCase() === '/bio';
 }
 
 function sortPlansList(list: Plan[]): Plan[] {
@@ -782,7 +800,15 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // Full Screen Navigation State with History Support for Mobile Back Button
   const [currentView, setCurrentViewState] = useState<AppView>(() =>
-    isLoginAdminPath() ? 'admin_login' : isFounderSalesPath() ? 'founder_sales' : isBannerAdPagePath() ? 'banner_ad_page' : 'home'
+    isLoginAdminPath()
+      ? 'admin_login'
+      : isFounderSalesPath()
+      ? 'founder_sales'
+      : isBannerAdPagePath()
+      ? 'banner_ad_page'
+      : isBioPagePath()
+      ? 'bio'
+      : 'home'
   );
   const [businessPortalTab, setBusinessPortalTab] = useState<BusinessPortalTab>('dashboard');
 
@@ -795,7 +821,12 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           ? '/socio-fundador'
           : view === 'banner_ad_page'
           ? '/anunciar-banner'
-          : (isLoginAdminPath() && view !== 'admin') || isFounderSalesPath() || isBannerAdPagePath()
+          : view === 'bio'
+          ? '/bio'
+          : (isLoginAdminPath() && view !== 'admin') ||
+            isFounderSalesPath() ||
+            isBannerAdPagePath() ||
+            isBioPagePath()
           ? '/'
           : null;
 
@@ -1047,10 +1078,18 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   // General App Config & SEO (Identity, WhatsApp, WhatsApp Group, Social Links & SEO)
+  const normalizeGeneralConfig = (raw?: Partial<AppGeneralConfig>): AppGeneralConfig => {
+    const merged: AppGeneralConfig = { ...defaultAppGeneralConfig, ...(raw || {}) };
+    if (!merged.ogImageUrl || merged.ogImageUrl.trim() === '/logo.png') {
+      merged.ogImageUrl = '/og-home-preview.png';
+    }
+    return merged;
+  };
+
   const [appGeneralConfig, setAppGeneralConfig] = useState<AppGeneralConfig>(() => {
     try {
       const saved = localStorage.getItem('achenacidade_app_general_config');
-      return saved ? { ...defaultAppGeneralConfig, ...JSON.parse(saved) } : defaultAppGeneralConfig;
+      return saved ? normalizeGeneralConfig(JSON.parse(saved)) : defaultAppGeneralConfig;
     } catch {
       return defaultAppGeneralConfig;
     }
@@ -1070,6 +1109,60 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const resetAppGeneralConfig = () => {
     setAppGeneralConfig(defaultAppGeneralConfig);
     trackDbMutation(saveSettingToDb('appGeneralConfig', defaultAppGeneralConfig));
+  };
+
+  // Google AdSense & Ad Scripts Config (Disabled by default until activated in Admin > Banners)
+  const [adSenseConfig, setAdSenseConfig] = useState<AdSenseConfig>(() => {
+    try {
+      const saved = localStorage.getItem('achenacidade_adsense_config');
+      return saved ? { ...defaultAdSenseConfig, ...JSON.parse(saved) } : defaultAdSenseConfig;
+    } catch {
+      return defaultAdSenseConfig;
+    }
+  });
+
+  useEffect(() => {
+    localStorage.setItem('achenacidade_adsense_config', JSON.stringify(adSenseConfig));
+    applyAdSenseToDocumentHead(adSenseConfig);
+  }, [adSenseConfig]);
+
+  const updateAdSenseConfig = (updates: Partial<AdSenseConfig>) => {
+    const next: AdSenseConfig = { ...adSenseConfig, ...updates };
+    setAdSenseConfig(next);
+    trackDbMutation(saveSettingToDb('adSenseConfig', next));
+  };
+
+  const resetAdSenseConfig = () => {
+    setAdSenseConfig(defaultAdSenseConfig);
+    trackDbMutation(saveSettingToDb('adSenseConfig', defaultAdSenseConfig));
+  };
+
+  // Instagram Bio Link Page Config (Editable by Admin, Persisted in app_settings)
+  const [bioPageConfig, setBioPageConfig] = useState<BioPageConfig>(() => {
+    try {
+      const saved = localStorage.getItem('achenacidade_bio_page_config');
+      return saved
+        ? mergeBioPageConfig(JSON.parse(saved), defaultAppGeneralConfig)
+        : createDefaultBioPageConfig(defaultAppGeneralConfig);
+    } catch {
+      return createDefaultBioPageConfig(defaultAppGeneralConfig);
+    }
+  });
+
+  useEffect(() => {
+    localStorage.setItem('achenacidade_bio_page_config', JSON.stringify(bioPageConfig));
+  }, [bioPageConfig]);
+
+  const updateBioPageConfig = (updates: Partial<BioPageConfig>) => {
+    const next = mergeBioPageConfig({ ...bioPageConfig, ...updates }, appGeneralConfig);
+    setBioPageConfig(next);
+    trackDbMutation(saveSettingToDb('bioPageConfig', next));
+  };
+
+  const resetBioPageConfig = () => {
+    const defaults = createDefaultBioPageConfig(appGeneralConfig);
+    setBioPageConfig(defaults);
+    trackDbMutation(saveSettingToDb('bioPageConfig', defaults));
   };
 
   // Mercado Pago Configuration
@@ -1410,6 +1503,8 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       } else if (searchParams.get('cadastro') === 'gratis' && !isLoginAdminPath()) {
         setPreselectedPlanId('plan-free');
         setCurrentViewState('register_store');
+      } else if (searchParams.get('bio') === '1' && !isLoginAdminPath()) {
+        setCurrentViewState('bio');
       } else if (searchParams.get('painel') === '1' && !isLoginAdminPath()) {
         setCurrentViewState('login');
       }
@@ -3280,6 +3375,12 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return;
       }
 
+      if (isBioPagePath(window.location.pathname)) {
+        setActiveModal({ type: null });
+        setCurrentViewState('bio');
+        return;
+      }
+
       const state = event.state;
       if (state) {
         if (state.modal) {
@@ -3336,6 +3437,8 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       emailTemplates: defaultEmailTemplates,
       sessionConfig: defaultSessionConfig,
       appGeneralConfig: defaultAppGeneralConfig,
+      bioPageConfig: createDefaultBioPageConfig(defaultAppGeneralConfig),
+      adSenseConfig: defaultAdSenseConfig,
     },
   });
 
@@ -3359,6 +3462,8 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       emailTemplates,
       sessionConfig,
       appGeneralConfig,
+      bioPageConfig,
+      adSenseConfig,
     },
   });
 
@@ -3431,7 +3536,18 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (data.settings?.sessionConfig) setSessionConfig(data.settings.sessionConfig);
     if (Array.isArray((data.settings as any)?.bannerPlans)) setBannerPlans((data.settings as any).bannerPlans);
     if (data.settings?.appGeneralConfig) {
-      setAppGeneralConfig({ ...defaultAppGeneralConfig, ...data.settings.appGeneralConfig });
+      setAppGeneralConfig(normalizeGeneralConfig(data.settings.appGeneralConfig));
+    }
+    if (data.settings?.adSenseConfig) {
+      setAdSenseConfig({ ...defaultAdSenseConfig, ...data.settings.adSenseConfig });
+    }
+    if (data.settings?.bioPageConfig) {
+      setBioPageConfig(
+        mergeBioPageConfig(
+          data.settings.bioPageConfig,
+          data.settings?.appGeneralConfig || appGeneralConfig
+        )
+      );
     }
   };
 
@@ -3546,6 +3662,12 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (!boot.data.settings?.appGeneralConfig) {
           trackDbMutation(saveSettingToDb('appGeneralConfig', appGeneralConfig));
         }
+        if (!boot.data.settings?.bioPageConfig) {
+          trackDbMutation(saveSettingToDb('bioPageConfig', bioPageConfig));
+        }
+        if (!boot.data.settings?.adSenseConfig) {
+          trackDbMutation(saveSettingToDb('adSenseConfig', adSenseConfig));
+        }
         setDbSyncStatus('connected');
         setDbLastError(null);
         setDbLastSyncedAt(new Date().toLocaleTimeString('pt-BR'));
@@ -3594,6 +3716,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setPaymentTransactions(initialPaymentTransactions);
     setSiteModeConfig(defaultSiteModeConfig);
     setAppGeneralConfig(defaultAppGeneralConfig);
+    setAdSenseConfig(defaultAdSenseConfig);
     setLocalMetricsStore({});
     setRemoteMetricsByBusiness({});
     localStorage.clear();
@@ -3826,6 +3949,14 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         appGeneralConfig,
         updateAppGeneralConfig,
         resetAppGeneralConfig,
+
+        adSenseConfig,
+        updateAdSenseConfig,
+        resetAdSenseConfig,
+
+        bioPageConfig,
+        updateBioPageConfig,
+        resetBioPageConfig,
 
         trackBusinessMetric,
         getBusinessMetrics,
