@@ -49,9 +49,11 @@ import {
   Compass,
   ClipboardList,
   Code2,
+  Send,
 } from 'lucide-react';
 import { AdSenseConfig, AdminTheme, Business, Plan, PlanBillingType, PlanCycleDiscounts, PlanVipTier } from '../../types';
 import { AdminBusinessEditModal } from './AdminBusinessEditModal';
+import { AdminBusinessInviteModal } from './AdminBusinessInviteModal';
 import { SocialCreativesStudio } from './SocialCreativesStudio';
 import { AdminSiteModeTab } from './AdminSiteModeTab';
 import { AdminEmailTab } from './AdminEmailTab';
@@ -225,6 +227,7 @@ export const AdminScreen: React.FC = () => {
 
   // Business management & edit state
   const [editingBusiness, setEditingBusiness] = useState<Business | null>(null);
+  const [invitingBusiness, setInvitingBusiness] = useState<Business | null>(null);
   const [businessSearchQuery, setBusinessSearchQuery] = useState('');
   const [businessCityFilter, setBusinessCityFilter] = useState('all');
   const [businessStatusFilter, setBusinessStatusFilter] = useState<'all' | 'active' | 'inactive' | 'no_photo'>('all');
@@ -2842,6 +2845,17 @@ export const AdminScreen: React.FC = () => {
                           )}
                           <td className="p-2.5 text-right sticky right-0 bg-white dark:bg-slate-900 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]">
                             <div className="flex items-center justify-end gap-1.5">
+                              {/* Invite Business to Claim Profile Button */}
+                              <button
+                                type="button"
+                                onClick={() => setInvitingBusiness(biz)}
+                                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 dark:bg-orange-950/60 dark:hover:bg-orange-900 text-orange-700 dark:text-orange-300 font-bold text-xs transition cursor-pointer shadow-2xs whitespace-nowrap"
+                                title="Gerar convite com detalhes, vantagens do app e link para reivindicar a empresa"
+                              >
+                                <Send className="w-3 h-3" />
+                                <span>Convidar</span>
+                              </button>
+
                               {/* Deactivate / Activate Business Button */}
                               <button
                                 type="button"
@@ -4469,6 +4483,13 @@ export const AdminScreen: React.FC = () => {
           plans={plans}
         />
       )}
+
+      {/* Modal de Convite para Empresa Reivindicar Perfil */}
+      <AdminBusinessInviteModal
+        business={invitingBusiness}
+        onClose={() => setInvitingBusiness(null)}
+        onNotify={(msg) => showAdminToast(msg)}
+      />
 
       {/* Modal de Confirmação Unificado (compatível com iFrame / Mobile / Desktop) */}
       <ConfirmModal

@@ -122,7 +122,10 @@ export const BusinessDetailModal: React.FC = () => {
       appGeneralConfig.appName || 'achenacidade'
     }.`
   );
-  const showClaimSection = !business.isVerified;
+  const isClaimInviteFlow =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('reivindicar') === '1';
+  const showClaimSection = !business.isVerified || isClaimInviteFlow;
 
   const formatPrice = (value: number) => {
     return new Intl.NumberFormat('pt-BR', {
@@ -250,7 +253,46 @@ export const BusinessDetailModal: React.FC = () => {
 
         {/* Scrollable Body */}
         <div className="p-6 overflow-y-auto space-y-8 flex-1">
-          
+          {isClaimInviteFlow && (
+            <div className="rounded-2xl border border-orange-300 dark:border-orange-700/70 bg-gradient-to-r from-blue-950 via-blue-900 to-slate-900 text-white p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-md">
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-orange-300">
+                  <span>Convite Oficial · Cadastro Automático</span>
+                </div>
+                <h3 className="text-base sm:text-lg font-extrabold leading-snug font-display">
+                  {business.name} já está no {appGeneralConfig.appName || 'achenacidade'}! Reivindique sua empresa
+                </h3>
+                <p className="text-xs text-blue-100 leading-relaxed max-w-2xl">
+                  Este perfil foi criado automaticamente para dar mais visibilidade ao seu negócio em{' '}
+                  {city ? `${city.name} - ${city.state}` : appGeneralConfig.cityLabel || 'Alagoinhas - BA'}.
+                  Confira seus dados abaixo, assuma a administração e libere sua vitrine para cadastrar produtos, preços, ofertas e atender direto pelo WhatsApp.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                {claimWhatsappHref && (
+                  <a
+                    href={claimWhatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-extrabold shadow-sm transition cursor-pointer whitespace-nowrap"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>Reivindicar Empresa Agora</span>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => openModal('business_portal')}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition cursor-pointer whitespace-nowrap"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>Acessar Painel</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Quick Contact & Action Bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600 dark:text-slate-300">
