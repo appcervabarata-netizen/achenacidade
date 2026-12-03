@@ -34,7 +34,7 @@ import {
   formatWebsiteUrl,
   formatTelHref,
   formatMailtoHref,
-  formatMapsSearchUrl,
+  resolveBusinessGoogleMapsUrl,
 } from '../../utils/seoHelper';
 
 export const BusinessDetailModal: React.FC = () => {
@@ -101,12 +101,15 @@ export const BusinessDetailModal: React.FC = () => {
   const instagramLabel = formatInstagramLabel(business.instagram);
   const facebookHref = formatFacebookUrl(business.facebook);
   const websiteHref = formatWebsiteUrl(business.website);
-  const mapsHref = formatMapsSearchUrl([
-    business.address,
-    business.neighborhood,
-    city?.name,
-    city?.state,
-  ]);
+  const mapsHref = resolveBusinessGoogleMapsUrl({
+    name: business.name,
+    address: business.address,
+    neighborhood: business.neighborhood,
+    cityName: city?.name,
+    state: city?.state,
+    googleMapsUri: business.googleMapsUri,
+    googlePlaceId: business.googlePlaceId,
+  });
   const mainWhatsappHref = normalizeWhatsappUrl(
     business.whatsapp,
     `Olá! Encontrei o perfil da ${business.name} no achenacidade e gostaria de atendimento.`

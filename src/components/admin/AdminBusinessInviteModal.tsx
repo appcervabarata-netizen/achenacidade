@@ -33,9 +33,18 @@ interface AdminBusinessInviteModalProps {
   onNotify?: (message: string) => void;
 }
 
+const INVITE_SUPPORT_WHATSAPP_NUMBER = '75999987131';
+const INVITE_SUPPORT_EMAIL = 'contato@achenacidade.com.br';
+
+function getTimeOfDayGreeting(now: Date = new Date()): 'Bom Dia' | 'Boa Tarde' | 'Boa Noite' {
+  const hour = now.getHours();
+  if (hour >= 5 && hour < 12) return 'Bom Dia';
+  if (hour >= 12 && hour < 18) return 'Boa Tarde';
+  return 'Boa Noite';
+}
+
 function buildDefaultInviteMessage(params: {
   business: Business;
-  appName: string;
   cityLabel: string;
   categoryName: string;
   publicLink: string;
@@ -43,11 +52,10 @@ function buildDefaultInviteMessage(params: {
   includeRegisteredDetails: boolean;
   includeSignupLink: boolean;
   selectedInvite?: PlanInvite | null;
-  adminWhatsapp?: string;
+  supportEmail?: string;
 }): string {
   const {
     business,
-    appName,
     cityLabel,
     categoryName,
     publicLink,
@@ -55,15 +63,16 @@ function buildDefaultInviteMessage(params: {
     includeRegisteredDetails,
     includeSignupLink,
     selectedInvite,
-    adminWhatsapp,
+    supportEmail,
   } = params;
 
+  const greeting = getTimeOfDayGreeting();
+  const resolvedEmail = (supportEmail || '').trim() || INVITE_SUPPORT_EMAIL;
+  const supportWhatsappLink = normalizeWhatsappUrl(INVITE_SUPPORT_WHATSAPP_NUMBER);
+
   const lines: string[] = [
-    `Olá, equipe da *${business.name}*!`,
+    `${greeting}, sua empresa foi adicionada automaticamente em nosso App Ache na Cidade, para verificar e cadastrar seus produtos Gratuitamente, acesse:`,
     '',
-    `Temos uma ótima novidade: sua empresa foi *cadastrada automaticamente* no *${appName}*, o guia comercial oficial de *${cityLabel}*, para que mais clientes da cidade encontrem o seu negócio todos os dias.`,
-    '',
-    `Confira agora a página da sua empresa no aplicativo:`,
     publicLink,
   ];
 
@@ -77,15 +86,6 @@ function buildDefaultInviteMessage(params: {
     if (phoneStr) lines.push(`• Contato: ${phoneStr}`);
   }
 
-  lines.push(
-    '',
-    `*O que você ganha ao reivindicar e ativar sua conta no ${appName}:*`,
-    `• Vitrine própria para cadastrar produtos, preços, ofertas e serviços com fotos`,
-    `• Botão direto para o seu WhatsApp (atendimento direto, sem taxas ou comissões)`,
-    `• Selo de Empresa Verificada e controle total de horários, descrição, logo e redes sociais`,
-    `• Mais visibilidade nas buscas por produtos, serviços e bairros de ${cityLabel}`
-  );
-
   if (selectedInvite) {
     lines.push(
       '',
@@ -93,17 +93,16 @@ function buildDefaultInviteMessage(params: {
     );
   }
 
-  lines.push(
-    '',
-    `*Quer reivindicar sua empresa e começar a cadastrar produtos agora?*`,
-    `Acesse o link da sua empresa acima e clique em *"Assumir Empresa"* (ou responda esta mensagem) para enviarmos seu e-mail e senha de acesso ao painel do lojista.`
-  );
-
   if (includeSignupLink) {
     lines.push('', `Também pode conferir os planos e o cadastro completo aqui: ${claimSignupLink}`);
-  } else if (adminWhatsapp?.trim()) {
-    lines.push('', `Atendimento direto da nossa equipe: ${adminWhatsapp.trim()}`);
   }
+
+  lines.push(
+    '',
+    'Dúvidas:',
+    resolvedEmail,
+    `WhatsApp: ${supportWhatsappLink}`
+  );
 
   return lines.join('\n');
 }
@@ -420,8 +419,8 @@ export const AdminBusinessInviteModal: React.FC<AdminBusinessInviteModalProps> =
   } = useDirectory();
 
   const [includeClaimParam, setIncludeClaimParam] = useState(true);
-  const [includeRegisteredDetails, setIncludeRegisteredDetails] = useState(true);
-  const [includeSignupLink, setIncludeSignupLink] = useState(true);
+  const [includeRegisteredDetails, setIncludeRegisteredDetails] = useState(false);
+  const [includeSignupLink, setIncludeSignupLink] = useState(false);
   const [selectedInviteId, setSelectedInviteId] = useState<string>('');
   const [targetPhone, setTargetPhone] = useState('');
   const [messageText, setMessageText] = useState('');
@@ -475,7 +474,10 @@ export const AdminBusinessInviteModal: React.FC<AdminBusinessInviteModalProps> =
 
   const prevBusinessIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!business) return;
+    if (!business) {
+      prevBusinessIdRef.current = null;
+      return;
+    }
     if (prevBusinessIdRef.current !== business.id) {
       prevBusinessIdRef.current = business.id;
       setTargetPhone((business.whatsapp || business.phone || '').trim());
@@ -489,7 +491,6 @@ export const AdminBusinessInviteModal: React.FC<AdminBusinessInviteModalProps> =
     setMessageText(
       buildDefaultInviteMessage({
         business,
-        appName,
         cityLabel,
         categoryName: category?.name || 'Comércio Local',
         publicLink: inviteBusinessLink,
@@ -497,12 +498,11 @@ export const AdminBusinessInviteModal: React.FC<AdminBusinessInviteModalProps> =
         includeRegisteredDetails,
         includeSignupLink,
         selectedInvite,
-        adminWhatsapp: appGeneralConfig.whatsappNumber,
+        supportEmail: appGeneralConfig.contactEmail,
       })
     );
   }, [
     business,
-    appName,
     cityLabel,
     category?.name,
     inviteBusinessLink,
@@ -510,7 +510,7 @@ export const AdminBusinessInviteModal: React.FC<AdminBusinessInviteModalProps> =
     includeRegisteredDetails,
     includeSignupLink,
     selectedInvite,
-    appGeneralConfig.whatsappNumber,
+    appGeneralConfig.contactEmail,
     messageEditedManually,
   ]);
 
@@ -541,7 +541,6 @@ export const AdminBusinessInviteModal: React.FC<AdminBusinessInviteModalProps> =
     setMessageText(
       buildDefaultInviteMessage({
         business,
-        appName,
         cityLabel,
         categoryName: category?.name || 'Comércio Local',
         publicLink: inviteBusinessLink,
@@ -549,7 +548,7 @@ export const AdminBusinessInviteModal: React.FC<AdminBusinessInviteModalProps> =
         includeRegisteredDetails,
         includeSignupLink,
         selectedInvite,
-        adminWhatsapp: appGeneralConfig.whatsappNumber,
+        supportEmail: appGeneralConfig.contactEmail,
       })
     );
   };

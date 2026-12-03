@@ -182,13 +182,93 @@ export function formatMailtoHref(rawEmail?: string): string {
   return `mailto:${clean}`;
 }
 
-export function formatMapsSearchUrl(parts: Array<string | undefined>): string {
-  const query = parts
-    .map((p) => (p || '').trim())
-    .filter(Boolean)
-    .join(', ');
-  if (!query) return '';
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+export function normalizeGoogleMapsUri(rawUrl?: string): string {
+  const val = (rawUrl || '').trim();
+  if (!val) return '';
+
+  let candidate = val;
+  if (!/^https?:\/\//i.test(candidate)) {
+    if (
+      /^(www\.google\.com\/maps|maps\.google\.com|maps\.app\.goo\.gl|goo\.gl\/maps|g\.page)/i.test(
+        candidate
+      )
+    ) {
+      candidate = `https://${candidate.replace(/^\/+/, '')}`;
+    } else {
+      return '';
+    }
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
+export function formatMapsSearchUrl(
+  parts: Array<string | undefined>,
+  placeId?: string
+): string {
+  const deduped: string[] = [];
+  const normalizeText = (s: string) =>
+    s
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  for (const raw of parts) {
+    const part = (raw || '').trim();
+    if (!part) continue;
+    const normPart = normalizeText(part);
+    if (!normPart) continue;
+    const alreadyCovered = deduped.some((existing) => {
+      const normExisting = normalizeText(existing);
+      return (
+        normExisting === normPart ||
+        (normPart.length >= 4 && normExisting.includes(normPart))
+      );
+    });
+    if (!alreadyCovered) {
+      deduped.push(part);
+    }
+  }
+
+  const query = deduped.join(', ');
+  if (!query && !placeId?.trim()) return '';
+  const cleanPlaceId = (placeId || '').trim();
+  const baseQuery = query || cleanPlaceId;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(baseQuery)}${
+    cleanPlaceId ? `&query_place_id=${encodeURIComponent(cleanPlaceId)}` : ''
+  }`;
+}
+
+export function resolveBusinessGoogleMapsUrl(params: {
+  name?: string;
+  address?: string;
+  neighborhood?: string;
+  cityName?: string;
+  state?: string;
+  googleMapsUri?: string;
+  googlePlaceId?: string;
+}): string {
+  const directUri = normalizeGoogleMapsUri(params.googleMapsUri);
+  if (directUri) return directUri;
+
+  return formatMapsSearchUrl(
+    [
+      params.name,
+      params.address,
+      params.neighborhood,
+      params.cityName,
+      params.state,
+    ],
+    params.googlePlaceId
+  );
 }
 
 export function applySeoToDocumentHead(config: AppGeneralConfig): void {

@@ -19,6 +19,8 @@ import { formatServicePrice, getServiceModeLabel } from '../../utils/serviceForm
 import { cloneWeeklySchedule } from '../../utils/scheduleHelpers';
 import { getBusinessLogoUrl } from '../../utils/businessMedia';
 import { BusinessShareControls } from '../common/BusinessShareControls';
+import { normalizeGoogleMapsUri, resolveBusinessGoogleMapsUrl } from '../../utils/seoHelper';
+import { lookupGoogleMapsPlaceViaApi } from '../../utils/apiSync';
 import serviceTechRepairImg from '../../assets/images/service_tech_repair_1794881238745.jpg';
 import servicePetGroomingImg from '../../assets/images/service_pet_grooming_1794881240613.jpg';
 import serviceCoffeeCateringImg from '../../assets/images/service_coffee_catering_1794881242678.jpg';
@@ -66,6 +68,9 @@ import {
   Award,
   Gift,
   Ban,
+  Compass,
+  ExternalLink,
+  Loader2,
 } from 'lucide-react';
 
 const defaultWeeklySchedule: DaySchedule[] = [
@@ -256,7 +261,10 @@ export const BusinessPortalScreen: React.FC = () => {
     instagram: '',
     facebook: '',
     website: '',
+    googleMapsUri: '',
+    googlePlaceId: '',
   });
+  const [isLookingUpMaps, setIsLookingUpMaps] = useState(false);
 
   // Password Edit State
   const [editPassword, setEditPassword] = useState('');
@@ -330,6 +338,8 @@ export const BusinessPortalScreen: React.FC = () => {
         instagram: activeBusiness.instagram || '',
         facebook: activeBusiness.facebook || '',
         website: activeBusiness.website || '',
+        googleMapsUri: activeBusiness.googleMapsUri || '',
+        googlePlaceId: activeBusiness.googlePlaceId || '',
       });
       setSchedule(cloneWeeklySchedule(activeBusiness.weeklySchedule));
     }
@@ -471,12 +481,45 @@ export const BusinessPortalScreen: React.FC = () => {
       instagram: editForm.instagram.trim(),
       facebook: editForm.facebook.trim(),
       website: editForm.website.trim(),
+      googleMapsUri: editForm.googleMapsUri.trim()
+        ? normalizeGoogleMapsUri(editForm.googleMapsUri) || editForm.googleMapsUri.trim()
+        : '',
+      googlePlaceId: editForm.googlePlaceId.trim(),
       ...(editPassword ? { password: editPassword } : {}),
     });
 
     setNotification({ text: 'Perfil e dados da empresa atualizados com sucesso!', type: 'success' });
     setEditPassword('');
     setConfirmEditPassword('');
+  };
+
+  const handleLookupGoogleMapsForBusiness = async () => {
+    if (!activeBusiness || isLookingUpMaps || !authSession.token) return;
+    setIsLookingUpMaps(true);
+    const selectedCity = cities.find((c) => c.id === editForm.cityId);
+    const res = await lookupGoogleMapsPlaceViaApi(authSession.token, {
+      name: editForm.name.trim() || activeBusiness.name,
+      address: editForm.address.trim(),
+      neighborhood: editForm.neighborhood.trim(),
+      city: selectedCity ? `${selectedCity.name} - ${selectedCity.state}` : 'Alagoinhas - BA',
+    });
+    setIsLookingUpMaps(false);
+    if (!res.success || (!res.googleMapsUri && !res.googlePlaceId)) {
+      setNotification({
+        text: res.error || 'Não foi possível localizar sua loja automaticamente. Cole o link do Google Maps manualmente.',
+        type: 'error',
+      });
+      return;
+    }
+    setEditForm((prev) => ({
+      ...prev,
+      ...(res.googleMapsUri ? { googleMapsUri: res.googleMapsUri } : {}),
+      ...(res.googlePlaceId ? { googlePlaceId: res.googlePlaceId } : {}),
+    }));
+    setNotification({
+      text: 'Link da loja no Google Maps localizado! Clique em Salvar Perfil para gravar no banco de dados.',
+      type: 'success',
+    });
   };
 
   // Add Product Handler
@@ -2205,6 +2248,64 @@ export const BusinessPortalScreen: React.FC = () => {
                   onChange={(e) => setEditForm({ ...editForm, neighborhood: e.target.value })}
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm text-slate-900 dark:text-white"
                 />
+              </div>
+
+              <div className="sm:col-span-2 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    <Compass className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                    <span>Link da Loja no Google Maps (URL do estabelecimento)</span>
+                  </label>
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      disabled={isLookingUpMaps}
+                      onClick={() => void handleLookupGoogleMapsForBusiness()}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer disabled:opacity-50"
+                    >
+                      {isLookingUpMaps ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Compass className="w-3 h-3" />
+                      )}
+                      <span>{isLookingUpMaps ? 'Buscando...' : 'Buscar link no Maps'}</span>
+                    </button>
+                    {(() => {
+                      const selectedCity = cities.find((c) => c.id === editForm.cityId);
+                      const testHref = resolveBusinessGoogleMapsUrl({
+                        name: editForm.name,
+                        address: editForm.address,
+                        neighborhood: editForm.neighborhood,
+                        cityName: selectedCity?.name,
+                        state: selectedCity?.state,
+                        googleMapsUri: editForm.googleMapsUri,
+                        googlePlaceId: editForm.googlePlaceId,
+                      });
+                      if (!testHref) return null;
+                      return (
+                        <a
+                          href={testHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+                        >
+                          <span>Testar link</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      );
+                    })()}
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  value={editForm.googleMapsUri}
+                  onChange={(e) => setEditForm({ ...editForm, googleMapsUri: e.target.value })}
+                  placeholder="https://www.google.com/maps/place/..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-900 dark:text-white"
+                />
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                  Se sua loja fica dentro de um edifício, galeria ou shopping, cole aqui o link exato dela no Google Maps.
+                </p>
               </div>
             </div>
 

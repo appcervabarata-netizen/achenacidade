@@ -67,6 +67,7 @@ import {
   DEFAULT_GOOGLE_MAPS_EXTRACTION_FIELDS,
   runGoogleMapsImportBatch,
   fetchGooglePlacePhotoByPlaceId,
+  lookupGooglePlaceLink,
   normalizeBusinessSignature,
   normalizeExtractionFields,
   resolveGoogleMapsApiKey,
@@ -3293,6 +3294,8 @@ function buildApprovedBusinessFromDraft(
     logoUrl: resolvedPhotoUrl,
     ...(resolvedPhotoUrl ? { coverUrl: resolvedPhotoUrl, photoUrl: resolvedPhotoUrl } : {}),
     ...(draft.website ? { website: draft.website } : {}),
+    ...(draft.googleMapsUri ? { googleMapsUri: draft.googleMapsUri } : {}),
+    ...(draft.googlePlaceId ? { googlePlaceId: draft.googlePlaceId } : {}),
     isVerified: false,
     emailVerified: false,
     paymentStatus: 'active' as const,
@@ -3851,6 +3854,41 @@ app.post('/api/google-maps/drafts/:id/fetch-photo', async (req, res) => {
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Erro ao buscar foto no Google Maps.';
+    res.status(500).json({ success: false, error: message });
+  }
+});
+
+app.post('/api/google-maps/lookup-place', async (req, res) => {
+  const session = await resolveSessionFromRequest(req);
+  if (!session || (session.role !== 'admin' && session.role !== 'business')) {
+    res.status(403).json({
+      success: false,
+      error: 'Faça login como administrador ou lojista para buscar o link da loja no Google Maps.',
+    });
+    return;
+  }
+
+  const { name, address, neighborhood, city } = (req.body || {}) as {
+    name?: string;
+    address?: string;
+    neighborhood?: string;
+    city?: string;
+  };
+
+  try {
+    const result = await lookupGooglePlaceLink({
+      name: String(name || ''),
+      address: address ? String(address) : undefined,
+      neighborhood: neighborhood ? String(neighborhood) : undefined,
+      city: city ? String(city) : undefined,
+    });
+    if (!result.success) {
+      res.status(400).json(result);
+      return;
+    }
+    res.json(result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Erro ao consultar estabelecimento no Google Maps.';
     res.status(500).json({ success: false, error: message });
   }
 });

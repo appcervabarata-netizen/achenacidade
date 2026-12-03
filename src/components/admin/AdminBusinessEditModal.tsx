@@ -1,10 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { Business, City, Category, Plan, DaySchedule } from '../../types';
+import { useDirectory } from '../../context/DirectoryContext';
 import { ImageUploadField } from '../common/ImageUploadField';
 import { cloneWeeklySchedule, compileWeeklyScheduleSummary } from '../../utils/scheduleHelpers';
 import { formatBRL, isInviteTrialPlan, isLifetimePlan } from '../../utils/planPricing';
 import { getBusinessLogoUrl } from '../../utils/businessMedia';
-import { normalizeWhatsappUrl } from '../../utils/seoHelper';
+import {
+  normalizeGoogleMapsUri,
+  normalizeWhatsappUrl,
+  resolveBusinessGoogleMapsUrl,
+} from '../../utils/seoHelper';
+import { lookupGoogleMapsPlaceViaApi } from '../../utils/apiSync';
 import { BusinessShareControls } from '../common/BusinessShareControls';
 import {
   X,
@@ -27,6 +33,9 @@ import {
   Sparkles,
   Copy,
   MessageCircle,
+  Compass,
+  ExternalLink,
+  Loader2,
 } from 'lucide-react';
 
 interface AdminBusinessEditModalProps {
@@ -37,6 +46,7 @@ interface AdminBusinessEditModalProps {
   cities: City[];
   categories: Category[];
   plans: Plan[];
+  initialTab?: 'geral' | 'contato' | 'midia' | 'apresentacao' | 'acesso';
 }
 
 export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
@@ -47,11 +57,18 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
   cities,
   categories,
   plans,
+  initialTab = 'geral',
 }) => {
-  const [activeTab, setActiveTab] = useState<'geral' | 'contato' | 'midia' | 'apresentacao' | 'acesso'>('geral');
+  const { authSession } = useDirectory();
+  const [activeTab, setActiveTab] = useState<'geral' | 'contato' | 'midia' | 'apresentacao' | 'acesso'>(initialTab);
   const [showPassword, setShowPassword] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [copiedCreds, setCopiedCreds] = useState(false);
+  const [isLookingUpMaps, setIsLookingUpMaps] = useState(false);
+  const [mapsLookupFeedback, setMapsLookupFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   // Form state
   const [formData, setFormData] = useState({
@@ -68,6 +85,8 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
     ownerEmail: '',
     neighborhood: '',
     address: '',
+    googleMapsUri: '',
+    googlePlaceId: '',
     description: '',
     openingHours: '',
     instagram: '',
@@ -82,6 +101,7 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
 
   useEffect(() => {
     if (business) {
+      setActiveTab(initialTab);
       setFormData({
         name: business.name || '',
         slug: business.slug || '',
@@ -96,6 +116,8 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
         ownerEmail: business.ownerEmail || '',
         neighborhood: business.neighborhood || '',
         address: business.address || '',
+        googleMapsUri: business.googleMapsUri || '',
+        googlePlaceId: business.googlePlaceId || '',
         description: business.description || '',
         openingHours: business.openingHours || '',
         instagram: business.instagram || '',
@@ -109,8 +131,9 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
       setSchedule(cloneWeeklySchedule(business.weeklySchedule));
       setSaveSuccess(false);
       setCopiedCreds(false);
+      setMapsLookupFeedback(null);
     }
-  }, [business, cities, categories, plans]);
+  }, [business, cities, categories, plans, initialTab]);
 
   if (!isOpen || !business) return null;
 
@@ -119,6 +142,10 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
     if (!formData.name.trim()) return;
 
     const compiledHours = compileWeeklyScheduleSummary(schedule);
+
+    const normalizedMapsUri = formData.googleMapsUri.trim()
+      ? normalizeGoogleMapsUri(formData.googleMapsUri) || formData.googleMapsUri.trim()
+      : '';
 
     onSave(business.id, {
       name: formData.name.trim(),
@@ -134,6 +161,8 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
       ownerEmail: formData.ownerEmail.trim(),
       neighborhood: formData.neighborhood.trim(),
       address: formData.address.trim(),
+      googleMapsUri: normalizedMapsUri,
+      googlePlaceId: formData.googlePlaceId.trim(),
       description: formData.description.trim(),
       openingHours: compiledHours,
       weeklySchedule: schedule,
@@ -151,6 +180,45 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
       setSaveSuccess(false);
       onClose();
     }, 1200);
+  };
+
+  const handleLookupGoogleMapsLink = async () => {
+    if (isLookingUpMaps) return;
+    if (!authSession.token) {
+      setMapsLookupFeedback({
+        type: 'error',
+        text: 'Sessão administrativa ausente. Cole o link do Google Maps manualmente.',
+      });
+      return;
+    }
+    setIsLookingUpMaps(true);
+    setMapsLookupFeedback(null);
+    const selectedCity = cities.find((c) => c.id === formData.cityId);
+    const res = await lookupGoogleMapsPlaceViaApi(authSession.token, {
+      name: formData.name.trim() || business.name,
+      address: formData.address.trim(),
+      neighborhood: formData.neighborhood.trim(),
+      city: selectedCity ? `${selectedCity.name} - ${selectedCity.state}` : 'Alagoinhas - BA',
+    });
+    setIsLookingUpMaps(false);
+
+    if (!res.success || (!res.googleMapsUri && !res.googlePlaceId)) {
+      setMapsLookupFeedback({
+        type: 'error',
+        text: res.error || 'Loja não encontrada no Google Maps. Cole a URL manualmente abaixo.',
+      });
+      return;
+    }
+
+    setFormData((prev) => ({
+      ...prev,
+      ...(res.googleMapsUri ? { googleMapsUri: res.googleMapsUri } : {}),
+      ...(res.googlePlaceId ? { googlePlaceId: res.googlePlaceId } : {}),
+    }));
+    setMapsLookupFeedback({
+      type: 'success',
+      text: `Link encontrado para "${res.displayName || formData.name}". Clique em "Salvar Alterações da Loja" para gravar no banco.`,
+    });
   };
 
   const handleDayToggle = (idx: number) => {
@@ -559,15 +627,88 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
 
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Endereço Completo (Rua, Número, Complemento)
+                    Endereço Completo (Rua, Número, Complemento / Edifício / Sala)
                   </label>
                   <input
                     type="text"
                     value={formData.address}
                     onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                    placeholder="Ex: Av. Brasil, 1250 - Sala 4"
+                    placeholder="Ex: R. Vinte e Quatro de Maio, 332 - Edifício X, Sala 4"
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm text-slate-900 dark:text-white outline-none"
                   />
+                </div>
+
+                <div className="sm:col-span-2 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                      <Compass className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                      <span>Link da Loja no Google Maps (URL exata do estabelecimento)</span>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isLookingUpMaps}
+                        onClick={() => void handleLookupGoogleMapsLink()}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer disabled:opacity-50"
+                      >
+                        {isLookingUpMaps ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Compass className="w-3 h-3" />
+                        )}
+                        <span>{isLookingUpMaps ? 'Buscando...' : 'Buscar link no Maps'}</span>
+                      </button>
+
+                      {(() => {
+                        const selectedCity = cities.find((c) => c.id === formData.cityId);
+                        const previewHref = resolveBusinessGoogleMapsUrl({
+                          name: formData.name,
+                          address: formData.address,
+                          neighborhood: formData.neighborhood,
+                          cityName: selectedCity?.name,
+                          state: selectedCity?.state,
+                          googleMapsUri: formData.googleMapsUri,
+                          googlePlaceId: formData.googlePlaceId,
+                        });
+                        if (!previewHref) return null;
+                        return (
+                          <a
+                            href={previewHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+                          >
+                            <span>Testar link</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        );
+                      })()}
+                    </div>
+                  </div>
+
+                  <input
+                    type="text"
+                    value={formData.googleMapsUri}
+                    onChange={(e) => setFormData({ ...formData, googleMapsUri: e.target.value })}
+                    placeholder="https://www.google.com/maps/place/..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                    Cole aqui o link direto da loja no Google Maps (ideal para lojas em edifícios, galerias ou shoppings). Fica salvo no banco de dados. Se ficar vazio, o botão &quot;Ver no mapa&quot; buscará pelo <strong>nome da loja + endereço</strong>.
+                  </p>
+
+                  {mapsLookupFeedback && (
+                    <div
+                      className={`text-[11px] font-semibold px-2.5 py-1.5 rounded-lg border ${
+                        mapsLookupFeedback.type === 'success'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300'
+                      }`}
+                    >
+                      {mapsLookupFeedback.text}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

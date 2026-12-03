@@ -1549,3 +1549,53 @@ export async function fetchGoogleMapsDraftPhotoViaApi(
   }
 }
 
+export async function lookupGoogleMapsPlaceViaApi(
+  token: string,
+  params: {
+    name: string;
+    address?: string;
+    neighborhood?: string;
+    city?: string;
+  }
+): Promise<{
+  success: boolean;
+  googlePlaceId?: string;
+  googleMapsUri?: string;
+  displayName?: string;
+  formattedAddress?: string;
+  error?: string;
+}> {
+  if (!token) return { success: false, error: 'Sessão não autenticada.' };
+  try {
+    const res = await fetch('/api/google-maps/lookup-place', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(params),
+    });
+    const data = (await res.json()) as any;
+    if (!res.ok || !data.success) {
+      return {
+        success: false,
+        error: data.error || 'Não foi possível localizar o link da empresa no Google Maps.',
+      };
+    }
+    return {
+      success: true,
+      googlePlaceId: data.googlePlaceId,
+      googleMapsUri: data.googleMapsUri,
+      displayName: data.displayName,
+      formattedAddress: data.formattedAddress,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Erro de rede ao consultar Google Maps.',
+    };
+  }
+}
+

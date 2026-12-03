@@ -148,6 +148,8 @@ CREATE TABLE IF NOT EXISTS \`businesses\` (
   \`instagram\` VARCHAR(255) NULL,
   \`facebook\` VARCHAR(255) NULL,
   \`website\` VARCHAR(255) NULL,
+  \`google_maps_uri\` VARCHAR(700) NULL,
+  \`google_place_id\` VARCHAR(255) NULL,
   \`password\` VARCHAR(255) NULL,
   \`is_verified\` TINYINT(1) DEFAULT 0,
   \`email_verified\` TINYINT(1) DEFAULT 0,

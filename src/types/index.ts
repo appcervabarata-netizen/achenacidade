@@ -86,6 +86,8 @@ export interface Business {
   instagram?: string;
   facebook?: string;
   website?: string;
+  googleMapsUri?: string;
+  googlePlaceId?: string;
   password?: string;
   hasPassword?: boolean;
   isVerified?: boolean;

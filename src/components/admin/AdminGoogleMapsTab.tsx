@@ -40,11 +40,13 @@ import {
   deleteGoogleMapsDraftViaApi,
   fetchGoogleMapsDraftPhotoViaApi,
   fetchGoogleMapsDraftsViaApi,
+  lookupGoogleMapsPlaceViaApi,
   rejectGoogleMapsDraftViaApi,
   runGoogleMapsImportBatchViaApi,
   updateGoogleMapsDraftViaApi,
   updateGoogleMapsSchedulerViaApi,
 } from '../../utils/apiSync';
+import { normalizeGoogleMapsUri, resolveBusinessGoogleMapsUrl } from '../../utils/seoHelper';
 
 interface AdminGoogleMapsTabProps {
   onNotify: (message: string) => void;
@@ -218,11 +220,13 @@ export const AdminGoogleMapsTab: React.FC<AdminGoogleMapsTabProps> = ({
     whatsapp: '',
     openingHours: '',
     website: '',
+    googleMapsUri: '',
     photoUrl: '',
     description: '',
   });
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [isFetchingPhoto, setIsFetchingPhoto] = useState(false);
+  const [isLookingUpMaps, setIsLookingUpMaps] = useState(false);
 
   const loadDraftsAndConfig = async (silent = false) => {
     if (!token) {
@@ -486,6 +490,7 @@ export const AdminGoogleMapsTab: React.FC<AdminGoogleMapsTabProps> = ({
       whatsapp: draft.whatsapp || '',
       openingHours: draft.openingHours || '',
       website: draft.website || '',
+      googleMapsUri: draft.googleMapsUri || '',
       photoUrl: draft.photoUrl || '',
       description: draft.description || '',
     });
@@ -506,13 +511,35 @@ export const AdminGoogleMapsTab: React.FC<AdminGoogleMapsTabProps> = ({
     onNotify('URL da foto importada do Google Maps e salva no rascunho!');
   };
 
+  const handleLookupMapsLinkForDraft = async () => {
+    if (!token || !editingDraft || isLookingUpMaps) return;
+    setIsLookingUpMaps(true);
+    const res = await lookupGoogleMapsPlaceViaApi(token, {
+      name: editForm.name.trim() || editingDraft.name,
+      address: editForm.address.trim(),
+      neighborhood: editForm.neighborhood.trim(),
+      city: editForm.cityName,
+    });
+    setIsLookingUpMaps(false);
+    if (!res.success || !res.googleMapsUri) {
+      onNotify(res.error || 'Não foi possível localizar o link da loja no Google Maps.');
+      return;
+    }
+    setEditForm((prev) => ({ ...prev, googleMapsUri: res.googleMapsUri || '' }));
+    onNotify('Link direto da loja no Google Maps localizado! Clique em Salvar para confirmar.');
+  };
+
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token || !editingDraft) return;
     setIsSavingEdit(true);
     const selectedCat = categories.find((c) => c.id === editForm.categoryId);
+    const normalizedMapsUri = editForm.googleMapsUri.trim()
+      ? normalizeGoogleMapsUri(editForm.googleMapsUri) || editForm.googleMapsUri.trim()
+      : '';
     const res = await updateGoogleMapsDraftViaApi(token, editingDraft.id, {
       ...editForm,
+      googleMapsUri: normalizedMapsUri,
       photoUrl: editForm.photoUrl.trim(),
       categoryName: selectedCat?.name || editingDraft.categoryName,
     });
@@ -1470,6 +1497,58 @@ export const AdminGoogleMapsTab: React.FC<AdminGoogleMapsTabProps> = ({
                   value={editForm.address}
                   onChange={(e) => setEditForm({ ...editForm, address: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    Link da Loja no Google Maps (URL do estabelecimento)
+                  </label>
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      disabled={isLookingUpMaps || isSavingEdit}
+                      onClick={() => void handleLookupMapsLinkForDraft()}
+                      className="text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                      {isLookingUpMaps ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Compass className="w-3 h-3" />
+                      )}
+                      <span>{isLookingUpMaps ? 'Buscando...' : 'Buscar link no Maps'}</span>
+                    </button>
+                    {(() => {
+                      const testHref = resolveBusinessGoogleMapsUrl({
+                        name: editForm.name,
+                        address: editForm.address,
+                        neighborhood: editForm.neighborhood,
+                        cityName: editForm.cityName,
+                        googleMapsUri: editForm.googleMapsUri,
+                        googlePlaceId: editingDraft.googlePlaceId,
+                      });
+                      if (!testHref) return null;
+                      return (
+                        <a
+                          href={testHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
+                        >
+                          <span>Testar</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      );
+                    })()}
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  value={editForm.googleMapsUri}
+                  onChange={(e) => setEditForm({ ...editForm, googleMapsUri: e.target.value })}
+                  placeholder="https://www.google.com/maps/place/..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono text-slate-900 dark:text-white"
                 />
               </div>
 

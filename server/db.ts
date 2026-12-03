@@ -319,6 +319,8 @@ const EXPECTED_TABLE_COLUMNS: Record<string, Array<{ name: string; definition: s
     { name: 'instagram', definition: 'VARCHAR(255) NULL' },
     { name: 'facebook', definition: 'VARCHAR(255) NULL' },
     { name: 'website', definition: 'VARCHAR(255) NULL' },
+    { name: 'google_maps_uri', definition: 'VARCHAR(700) NULL' },
+    { name: 'google_place_id', definition: 'VARCHAR(255) NULL' },
     { name: 'password', definition: 'VARCHAR(255) NULL' },
     { name: 'is_verified', definition: 'TINYINT(1) NOT NULL DEFAULT 0' },
     { name: 'email_verified', definition: 'TINYINT(1) NOT NULL DEFAULT 0' },
@@ -737,6 +739,8 @@ export async function ensureDatabaseSchema(forceMigrate = false): Promise<boolea
           instagram VARCHAR(255) NULL,
           facebook VARCHAR(255) NULL,
           website VARCHAR(255) NULL,
+          google_maps_uri VARCHAR(700) NULL,
+          google_place_id VARCHAR(255) NULL,
           password VARCHAR(255) NULL,
           is_verified TINYINT(1) NOT NULL DEFAULT 0,
           email_verified TINYINT(1) NOT NULL DEFAULT 0,
@@ -965,6 +969,25 @@ export async function ensureDatabaseSchema(forceMigrate = false): Promise<boolea
       await conn.query(
         `UPDATE businesses SET description = '' WHERE description LIKE '%Cadastro importado do Google Maps aguardando conferência e atualização pelo lojista.%'`
       );
+      await conn.query(
+        `UPDATE businesses b
+         INNER JOIN business_drafts d ON d.approved_business_id = b.id
+         SET
+           b.google_maps_uri = CASE
+             WHEN (b.google_maps_uri IS NULL OR b.google_maps_uri = '')
+                  AND d.google_maps_uri IS NOT NULL AND d.google_maps_uri <> ''
+             THEN d.google_maps_uri
+             ELSE b.google_maps_uri
+           END,
+           b.google_place_id = CASE
+             WHEN (b.google_place_id IS NULL OR b.google_place_id = '')
+                  AND d.google_place_id IS NOT NULL AND d.google_place_id <> ''
+             THEN d.google_place_id
+             ELSE b.google_place_id
+           END
+         WHERE (b.google_maps_uri IS NULL OR b.google_maps_uri = '')
+            OR (b.google_place_id IS NULL OR b.google_place_id = '')`
+      );
 
       schemaInitialized = true;
       return true;
@@ -1094,6 +1117,8 @@ export async function readAllDirectoryData(connOrPool?: Pool | PoolConnection): 
       ...(r.instagram ? { instagram: r.instagram } : {}),
       ...(r.facebook ? { facebook: r.facebook } : {}),
       ...(r.website ? { website: r.website } : {}),
+      ...(r.google_maps_uri ? { googleMapsUri: r.google_maps_uri } : {}),
+      ...(r.google_place_id ? { googlePlaceId: r.google_place_id } : {}),
       hasPassword: Boolean(r.password),
       isVerified: Boolean(r.is_verified),
       emailVerified: Boolean(r.email_verified),
@@ -1280,9 +1305,9 @@ export async function replaceCollectionInConn(conn: PoolConnection, collection: 
           `INSERT INTO businesses (
              id, name, slug, city_id, category_id, plan_id, description, phone, whatsapp, email, owner_email,
              address, neighborhood, opening_hours, weekly_schedule, logo_url, cover_url, photo_url, instagram, facebook,
-             website, password, is_verified, email_verified, payment_status, pending_plan_id,
+             website, google_maps_uri, google_place_id, password, is_verified, email_verified, payment_status, pending_plan_id,
              pending_billing_cycle, billing_cycle, plan_expires_at, invite_code, subscription_status, payment_token, created_at, sort_order
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             b.id,
             b.name || '',
@@ -1305,6 +1330,8 @@ export async function replaceCollectionInConn(conn: PoolConnection, collection: 
             b.instagram || null,
             b.facebook || null,
             b.website || null,
+            b.googleMapsUri || null,
+            b.googlePlaceId || null,
             finalPassword,
             b.isVerified ? 1 : 0,
             b.emailVerified ? 1 : 0,
@@ -1745,9 +1772,9 @@ export async function upsertEntity(resource: string, item: any): Promise<void> {
           `INSERT INTO businesses (
              id, name, slug, city_id, category_id, plan_id, description, phone, whatsapp, email, owner_email,
              address, neighborhood, opening_hours, weekly_schedule, logo_url, cover_url, photo_url, instagram, facebook,
-             website, password, is_verified, email_verified, payment_status, pending_plan_id,
+             website, google_maps_uri, google_place_id, password, is_verified, email_verified, payment_status, pending_plan_id,
              pending_billing_cycle, billing_cycle, plan_expires_at, invite_code, subscription_status, payment_token, created_at, sort_order
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON DUPLICATE KEY UPDATE
              name = VALUES(name),
              slug = VALUES(slug),
@@ -1769,6 +1796,8 @@ export async function upsertEntity(resource: string, item: any): Promise<void> {
              instagram = VALUES(instagram),
              facebook = VALUES(facebook),
              website = VALUES(website),
+             google_maps_uri = VALUES(google_maps_uri),
+             google_place_id = VALUES(google_place_id),
              password = COALESCE(VALUES(password), password),
              is_verified = VALUES(is_verified),
              email_verified = VALUES(email_verified),
@@ -1802,6 +1831,8 @@ export async function upsertEntity(resource: string, item: any): Promise<void> {
             item.instagram || null,
             item.facebook || null,
             item.website || null,
+            item.googleMapsUri || null,
+            item.googlePlaceId || null,
             hashedPwd,
             item.isVerified ? 1 : 0,
             item.emailVerified ? 1 : 0,
@@ -2096,6 +2127,8 @@ const RESOURCE_FIELD_MAPS: Record<string, Record<string, FieldDef>> = {
     instagram: { col: 'instagram', transform: nullableStr },
     facebook: { col: 'facebook', transform: nullableStr },
     website: { col: 'website', transform: nullableStr },
+    googleMapsUri: { col: 'google_maps_uri', transform: nullableStr },
+    googlePlaceId: { col: 'google_place_id', transform: nullableStr },
     password: { col: 'password', transform: hashIfPresent },
     isVerified: { col: 'is_verified', transform: boolTransform },
     emailVerified: { col: 'email_verified', transform: boolTransform },
@@ -3731,6 +3764,7 @@ export async function updateBusinessDraftInDb(
     { key: 'neighborhood', col: 'neighborhood' },
     { key: 'openingHours', col: 'opening_hours' },
     { key: 'website', col: 'website' },
+    { key: 'googleMapsUri', col: 'google_maps_uri' },
     { key: 'photoUrl', col: 'photo_url' },
     { key: 'photoAttributionName', col: 'photo_attribution_name' },
     { key: 'photoAttributionUri', col: 'photo_attribution_uri' },
@@ -3779,6 +3813,8 @@ export async function approveBusinessDraftInDb(
     coverUrl?: string;
     photoUrl?: string;
     website?: string;
+    googleMapsUri?: string;
+    googlePlaceId?: string;
     createdAt: string;
   }
 ): Promise<{ draft: DbGoogleMapsBusinessDraft | null; approved: boolean }> {
@@ -3793,9 +3829,10 @@ export async function approveBusinessDraftInDb(
     await conn.query(
       `INSERT INTO businesses (
          id, name, slug, city_id, category_id, plan_id, description, phone, whatsapp,
-         address, neighborhood, opening_hours, logo_url, cover_url, photo_url, website, is_verified, email_verified,
+         address, neighborhood, opening_hours, logo_url, cover_url, photo_url, website,
+         google_maps_uri, google_place_id, is_verified, email_verified,
          payment_status, subscription_status, created_at, sort_order
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 'active', 'active', ?, ?)
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 'active', 'active', ?, ?)
        ON DUPLICATE KEY UPDATE
          name = VALUES(name),
          city_id = VALUES(city_id),
@@ -3810,7 +3847,9 @@ export async function approveBusinessDraftInDb(
          logo_url = VALUES(logo_url),
          cover_url = VALUES(cover_url),
          photo_url = VALUES(photo_url),
-         website = VALUES(website)`,
+         website = VALUES(website),
+         google_maps_uri = VALUES(google_maps_uri),
+         google_place_id = VALUES(google_place_id)`,
       [
         businessRecord.id,
         businessRecord.name,
@@ -3828,6 +3867,8 @@ export async function approveBusinessDraftInDb(
         businessRecord.coverUrl || businessRecord.photoUrl || businessRecord.logoUrl || '',
         businessRecord.photoUrl || null,
         businessRecord.website || null,
+        businessRecord.googleMapsUri || null,
+        businessRecord.googlePlaceId || null,
         businessRecord.createdAt || getSaoPauloDateKey(),
         Date.now() % 2147483647,
       ]

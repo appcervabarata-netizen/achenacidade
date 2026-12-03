@@ -227,6 +227,7 @@ export const AdminScreen: React.FC = () => {
 
   // Business management & edit state
   const [editingBusiness, setEditingBusiness] = useState<Business | null>(null);
+  const [editingBusinessTab, setEditingBusinessTab] = useState<'geral' | 'contato'>('geral');
   const [invitingBusiness, setInvitingBusiness] = useState<Business | null>(null);
   const [businessSearchQuery, setBusinessSearchQuery] = useState('');
   const [businessCityFilter, setBusinessCityFilter] = useState('all');
@@ -2770,6 +2771,22 @@ export const AdminScreen: React.FC = () => {
                                   {biz.neighborhood ? `${biz.neighborhood} · ` : ''}{biz.whatsapp}
                                   {biz.inviteCode ? ` · Convite: ${biz.inviteCode}` : ''}
                                 </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingBusinessTab('contato');
+                                    setEditingBusiness(biz);
+                                  }}
+                                  className={`mt-0.5 inline-flex items-center gap-1 text-[10px] font-semibold hover:underline cursor-pointer ${
+                                    biz.googleMapsUri
+                                      ? 'text-emerald-600 dark:text-emerald-400'
+                                      : 'text-blue-600 dark:text-blue-400'
+                                  }`}
+                                  title="Editar endereço ou corrigir link da loja no Google Maps"
+                                >
+                                  <Compass className="w-3 h-3" />
+                                  <span>{biz.googleMapsUri ? 'Link Maps salvo · Editar' : 'Definir link Maps'}</span>
+                                </button>
                               </div>
                             </div>
                           </td>
@@ -2894,7 +2911,10 @@ export const AdminScreen: React.FC = () => {
 
                               {/* Edit Business Button */}
                               <button
-                                onClick={() => setEditingBusiness(biz)}
+                                onClick={() => {
+                                  setEditingBusinessTab('geral');
+                                  setEditingBusiness(biz);
+                                }}
                                 className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900 text-blue-700 dark:text-blue-300 font-bold text-xs transition cursor-pointer shadow-2xs"
                                 title="Editar dados cadastrais, contatos, mídias e senha da loja"
                               >
@@ -4472,8 +4492,12 @@ export const AdminScreen: React.FC = () => {
       {editingBusiness && (
         <AdminBusinessEditModal
           isOpen={!!editingBusiness}
-          onClose={() => setEditingBusiness(null)}
+          onClose={() => {
+            setEditingBusiness(null);
+            setEditingBusinessTab('geral');
+          }}
           business={editingBusiness}
+          initialTab={editingBusinessTab}
           onSave={(businessId, updates) => {
             updateBusiness(businessId, updates);
             showAdminToast(`Dados da loja "${updates.name || editingBusiness.name}" foram atualizados com sucesso!`);

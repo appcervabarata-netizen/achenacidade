@@ -362,6 +362,8 @@ function extractAddressParts(
 
   const streetComp = findComponent(['route']);
   const numberComp = findComponent(['street_number']);
+  const subpremiseComp = findComponent(['subpremise']);
+  const premiseComp = findComponent(['premise']);
   const neighborhoodComp = findComponent([
     'sublocality_level_1',
     'sublocality',
@@ -394,10 +396,28 @@ function extractAddressParts(
   const shortStreet = streetComp?.longText
     ? `${streetComp.longText}${numberComp?.longText ? `, ${numberComp.longText}` : ''}`
     : '';
-  const address =
+  const baseAddress =
     String(place?.shortFormattedAddress || '').trim() ||
     shortStreet ||
     fullFormatted;
+  const extraParts: string[] = [];
+  const lowerBase = baseAddress.toLowerCase();
+  if (
+    subpremiseComp?.longText?.trim() &&
+    !lowerBase.includes(subpremiseComp.longText.trim().toLowerCase())
+  ) {
+    extraParts.push(subpremiseComp.longText.trim());
+  }
+  if (
+    premiseComp?.longText?.trim() &&
+    !lowerBase.includes(premiseComp.longText.trim().toLowerCase())
+  ) {
+    extraParts.push(premiseComp.longText.trim());
+  }
+  const address =
+    extraParts.length > 0 && baseAddress
+      ? `${baseAddress} (${extraParts.join(', ')})`
+      : baseAddress;
 
   const normalizedCity = cityRaw
     .toLowerCase()
@@ -614,6 +634,123 @@ export async function fetchGooglePlacePhotoByPlaceId(
     return {
       success: false,
       error: err instanceof Error ? err.message : 'Erro ao consultar foto no Google Maps.',
+    };
+  }
+}
+
+export async function lookupGooglePlaceLink(params: {
+  name: string;
+  address?: string;
+  neighborhood?: string;
+  city?: string;
+}): Promise<{
+  success: boolean;
+  googlePlaceId?: string;
+  googleMapsUri?: string;
+  displayName?: string;
+  formattedAddress?: string;
+  error?: string;
+}> {
+  const apiKey = resolveGoogleMapsApiKey();
+  if (!apiKey) {
+    return {
+      success: false,
+      error: 'Chave GOOGLE_MAPS_API_KEY não configurada no servidor.',
+    };
+  }
+
+  const queryParts = [params.name, params.address, params.neighborhood, params.city]
+    .map((p) => (p || '').trim())
+    .filter(Boolean);
+  const textQuery = queryParts.join(', ');
+  if (!textQuery) {
+    return { success: false, error: 'Informe ao menos o nome da loja para buscar no Google Maps.' };
+  }
+
+  try {
+    const response = await fetch('https://places.googleapis.com/v1/places:searchText', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': apiKey,
+        'X-Goog-FieldMask':
+          'places.id,places.displayName,places.googleMapsUri,places.formattedAddress,places.shortFormattedAddress',
+        'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio',
+      },
+      body: JSON.stringify({
+        textQuery,
+        languageCode: 'pt-BR',
+        regionCode: 'BR',
+        pageSize: 5,
+        locationBias: {
+          circle: {
+            center: ALAGOINHAS_CENTER,
+            radius: 50000.0,
+          },
+        },
+      }),
+    });
+
+    const data = (await response.json().catch(() => ({}))) as any;
+    if (!response.ok) {
+      return {
+        success: false,
+        error: String(data?.error?.message || `Google Maps Places API (${response.status})`),
+      };
+    }
+
+    const places: any[] = Array.isArray(data?.places) ? data.places : [];
+    if (places.length === 0) {
+      return {
+        success: false,
+        error: 'Nenhum estabelecimento correspondente encontrado no Google Maps.',
+      };
+    }
+
+    const cleanTarget = params.name
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+    const bestPlace =
+      places.find((p) => {
+        const candidateName = String(p?.displayName?.text || '')
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .trim();
+        return (
+          candidateName &&
+          cleanTarget &&
+          (candidateName.includes(cleanTarget) || cleanTarget.includes(candidateName))
+        );
+      }) || places[0];
+
+    const googleMapsUri = String(bestPlace?.googleMapsUri || '').trim();
+    const googlePlaceId = String(bestPlace?.id || '').trim();
+    const displayName = String(bestPlace?.displayName?.text || '').trim();
+    const formattedAddress = String(
+      bestPlace?.shortFormattedAddress || bestPlace?.formattedAddress || ''
+    ).trim();
+
+    if (!googleMapsUri && !googlePlaceId) {
+      return {
+        success: false,
+        error: 'O Google Maps não retornou um link direto para este estabelecimento.',
+      };
+    }
+
+    return {
+      success: true,
+      ...(googlePlaceId ? { googlePlaceId } : {}),
+      ...(googleMapsUri ? { googleMapsUri } : {}),
+      ...(displayName ? { displayName } : {}),
+      ...(formattedAddress ? { formattedAddress } : {}),
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Erro ao consultar Google Maps.',
     };
   }
 }
