@@ -50,6 +50,8 @@ import {
   ClipboardList,
   Code2,
   Send,
+  MoreVertical,
+  Share2,
 } from 'lucide-react';
 import { AdSenseConfig, AdminTheme, Business, Plan, PlanBillingType, PlanCycleDiscounts, PlanVipTier } from '../../types';
 import { AdminBusinessEditModal } from './AdminBusinessEditModal';
@@ -70,7 +72,8 @@ import {
 import { generateHostGatorPackage, downloadFile } from '../../utils/hostgatorGenerator';
 import { getBusinessLogoUrl } from '../../utils/businessMedia';
 import { extractAdSensePublisherId, extractAdSenseSlotId } from '../../utils/seoHelper';
-import { BusinessShareControls } from '../common/BusinessShareControls';
+import { BusinessShareControls, shareBusinessDirectly } from '../common/BusinessShareControls';
+import { buildBusinessShareData } from '../../utils/businessShare';
 import {
   changeAdminPasswordViaApi,
   fetchAdminMercadoPagoConfigViaApi,
@@ -229,6 +232,13 @@ export const AdminScreen: React.FC = () => {
   const [editingBusiness, setEditingBusiness] = useState<Business | null>(null);
   const [editingBusinessTab, setEditingBusinessTab] = useState<'geral' | 'contato'>('geral');
   const [invitingBusiness, setInvitingBusiness] = useState<Business | null>(null);
+  const [mobileBizMenu, setMobileBizMenu] = useState<{
+    business: Business;
+    top: number;
+    bottom: number;
+    right: number;
+    openUpward: boolean;
+  } | null>(null);
   const [businessSearchQuery, setBusinessSearchQuery] = useState('');
   const [businessCityFilter, setBusinessCityFilter] = useState('all');
   const [businessStatusFilter, setBusinessStatusFilter] = useState<'all' | 'active' | 'inactive' | 'no_photo'>('all');
@@ -2630,20 +2640,20 @@ export const AdminScreen: React.FC = () => {
               </div>
 
               {/* Filters */}
-              <div className="flex items-center gap-2">
-                <div className="relative">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative w-full sm:w-56">
                   <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
                   <input
                     type="text"
                     value={businessSearchQuery}
                     onChange={(e) => setBusinessSearchQuery(e.target.value)}
                     placeholder="Buscar loja, contato..."
-                    className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white outline-none w-44 sm:w-56 focus:ring-2 focus:ring-blue-500"
+                    className="pl-8 pr-7 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white outline-none w-full focus:ring-2 focus:ring-blue-500"
                   />
                   {businessSearchQuery && (
                     <button
                       onClick={() => setBusinessSearchQuery('')}
-                      className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 text-xs font-bold"
+                      className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600 text-xs font-bold p-0.5"
                     >
                       ×
                     </button>
@@ -2653,7 +2663,7 @@ export const AdminScreen: React.FC = () => {
                 <select
                   value={businessCityFilter}
                   onChange={(e) => setBusinessCityFilter(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white outline-none cursor-pointer"
+                  className="flex-1 sm:flex-none min-w-[130px] px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white outline-none cursor-pointer"
                 >
                   <option value="all">Todas as Cidades</option>
                   {cities.map((c) => (
@@ -2670,7 +2680,7 @@ export const AdminScreen: React.FC = () => {
                       e.target.value as 'all' | 'active' | 'inactive' | 'no_photo'
                     )
                   }
-                  className="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white outline-none cursor-pointer"
+                  className="flex-1 sm:flex-none min-w-[130px] px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white outline-none cursor-pointer"
                 >
                   <option value="all">Todos os Status</option>
                   <option value="active">Ativas no site</option>
@@ -2697,7 +2707,7 @@ export const AdminScreen: React.FC = () => {
                     {businessCols.isVisible('plan') && <th className="p-2.5">Plano Atual</th>}
                     {businessCols.isVisible('quota') && <th className="p-2.5">Cota (Prod+Serv)</th>}
                     {businessCols.isVisible('verified') && <th className="p-2.5">Verificada</th>}
-                    <th className="p-2.5 text-right sticky right-0 bg-slate-100 dark:bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]">
+                    <th className="p-2 md:p-2.5 text-right sticky right-0 bg-slate-100 dark:bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)] w-12 md:w-auto">
                       Ações
                     </th>
                   </tr>
@@ -2736,7 +2746,7 @@ export const AdminScreen: React.FC = () => {
                             isDeactivated ? 'bg-rose-50/30 dark:bg-rose-950/10 opacity-75' : ''
                           }`}
                         >
-                          <td className="p-2.5 max-w-[230px]">
+                          <td className="p-2.5 min-w-[215px] sm:min-w-0 max-w-[260px] md:max-w-[230px]">
                             <div className="flex items-center gap-2">
                               <div className="w-8 h-8 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shrink-0 flex items-center justify-center">
                                 {getBusinessLogoUrl(biz) ? (
@@ -2860,8 +2870,9 @@ export const AdminScreen: React.FC = () => {
                               </button>
                             </td>
                           )}
-                          <td className="p-2.5 text-right sticky right-0 bg-white dark:bg-slate-900 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]">
-                            <div className="flex items-center justify-end gap-1.5">
+                          <td className="p-2 md:p-2.5 text-right sticky right-0 bg-white dark:bg-slate-900 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]">
+                            {/* Desktop Inline Action Buttons */}
+                            <div className="hidden md:flex items-center justify-end gap-1.5">
                               {/* Invite Business to Claim Profile Button */}
                               <button
                                 type="button"
@@ -2943,6 +2954,29 @@ export const AdminScreen: React.FC = () => {
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
+
+                            {/* Mobile Only: Compact Three-Dots Action Menu Trigger */}
+                            <div className="flex md:hidden items-center justify-end">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  const openUpward = rect.bottom + 320 > window.innerHeight - 16;
+                                  setMobileBizMenu({
+                                    business: biz,
+                                    top: rect.bottom + 6,
+                                    bottom: window.innerHeight - rect.top + 6,
+                                    right: Math.max(12, window.innerWidth - rect.right),
+                                    openUpward,
+                                  });
+                                }}
+                                className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center transition cursor-pointer shadow-2xs"
+                                aria-label={`Abrir ações para ${biz.name}`}
+                                title="Ações da empresa"
+                              >
+                                <MoreVertical className="w-4 h-4" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -2956,9 +2990,19 @@ export const AdminScreen: React.FC = () => {
                   !query ||
                   b.name.toLowerCase().includes(query) ||
                   b.neighborhood?.toLowerCase().includes(query) ||
-                  b.whatsapp?.includes(query);
+                  b.whatsapp?.includes(query) ||
+                  b.ownerEmail?.toLowerCase().includes(query) ||
+                  b.email?.toLowerCase().includes(query);
                 const matchesCity = businessCityFilter === 'all' || b.cityId === businessCityFilter;
-                return matchesSearch && matchesCity;
+                const matchesStatus =
+                  businessStatusFilter === 'all'
+                    ? true
+                    : businessStatusFilter === 'active'
+                    ? b.subscriptionStatus !== 'cancelled'
+                    : businessStatusFilter === 'inactive'
+                    ? b.subscriptionStatus === 'cancelled'
+                    : !getBusinessLogoUrl(b);
+                return matchesSearch && matchesCity && matchesStatus;
               }).length === 0 && (
                 <div className="p-8 text-center text-slate-500 dark:text-slate-400 text-xs">
                   Nenhuma loja encontrada para o filtro selecionado.
@@ -4506,6 +4550,156 @@ export const AdminScreen: React.FC = () => {
           categories={categories}
           plans={plans}
         />
+      )}
+
+      {/* Menu de Ações Mobile (3 Pontos) para Empresas */}
+      {mobileBizMenu && (
+        <div
+          className="fixed inset-0 z-[65] md:hidden bg-black/25 backdrop-blur-[1px]"
+          onClick={() => setMobileBizMenu(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              right: mobileBizMenu.right,
+              ...(mobileBizMenu.openUpward
+                ? { bottom: mobileBizMenu.bottom }
+                : { top: mobileBizMenu.top }),
+            }}
+            className="fixed w-64 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden"
+          >
+            <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-100 dark:border-slate-800">
+              <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                {mobileBizMenu.business.name}
+              </div>
+              {mobileBizMenu.business.whatsapp && (
+                <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                  WhatsApp: {mobileBizMenu.business.whatsapp}
+                </div>
+              )}
+            </div>
+
+            <div className="p-2 space-y-1">
+              {/* Primary Action: Convidar (WhatsApp) */}
+              <button
+                type="button"
+                onClick={() => {
+                  const target = mobileBizMenu.business;
+                  setMobileBizMenu(null);
+                  setInvitingBusiness(target);
+                }}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white text-xs font-extrabold shadow-xs transition cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Send className="w-4 h-4 shrink-0" />
+                  <span>Convidar no WhatsApp</span>
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold">
+                  Principal
+                </span>
+              </button>
+
+              {/* Share Business */}
+              <button
+                type="button"
+                onClick={() => {
+                  const target = mobileBizMenu.business;
+                  const targetCity = cities.find((c) => c.id === target.cityId);
+                  const targetCat = categories.find((cat) => cat.id === target.categoryId)?.name;
+                  setMobileBizMenu(null);
+                  void shareBusinessDirectly({
+                    business: target,
+                    city: targetCity,
+                    categoryName: targetCat,
+                  }).then((status) => {
+                    if (status === 'unavailable') {
+                      const shareData = buildBusinessShareData(target, targetCity, targetCat);
+                      const text = `${shareData.businessName}\n${shareData.shortDescription}\n${shareData.publicUrl}`;
+                      if (navigator.clipboard?.writeText) {
+                        void navigator.clipboard.writeText(text);
+                      }
+                      showAdminToast('Nome, descrição e link copiados para compartilhar!');
+                    }
+                  });
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 transition cursor-pointer"
+              >
+                <Share2 className="w-4 h-4 text-blue-600 shrink-0" />
+                <span>Compartilhar empresa</span>
+              </button>
+
+              {/* Edit Business */}
+              <button
+                type="button"
+                onClick={() => {
+                  const target = mobileBizMenu.business;
+                  setMobileBizMenu(null);
+                  setEditingBusinessTab('geral');
+                  setEditingBusiness(target);
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 transition cursor-pointer"
+              >
+                <Edit2 className="w-4 h-4 text-indigo-600 shrink-0" />
+                <span>Editar</span>
+              </button>
+
+              {/* Deactivate / Activate Business */}
+              <button
+                type="button"
+                onClick={() => {
+                  const target = mobileBizMenu.business;
+                  const isDeactivated = target.subscriptionStatus === 'cancelled';
+                  const nextStatus = isDeactivated ? 'active' : 'cancelled';
+                  setMobileBizMenu(null);
+                  updateBusiness(target.id, { subscriptionStatus: nextStatus });
+                  showAdminToast(
+                    nextStatus === 'cancelled'
+                      ? `Empresa "${target.name}" desativada e oculta do site.`
+                      : `Empresa "${target.name}" reativada no site.`
+                  );
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-amber-700 dark:text-amber-300 transition cursor-pointer"
+              >
+                {mobileBizMenu.business.subscriptionStatus === 'cancelled' ? (
+                  <>
+                    <Eye className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span className="text-emerald-700 dark:text-emerald-300">Ativar empresa</span>
+                  </>
+                ) : (
+                  <>
+                    <EyeOff className="w-4 h-4 shrink-0" />
+                    <span>Desativar empresa</span>
+                  </>
+                )}
+              </button>
+
+              {/* Delete Business */}
+              <div className="pt-1 mt-1 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = mobileBizMenu.business;
+                    setMobileBizMenu(null);
+                    setPendingConfirm({
+                      title: 'Excluir Empresa',
+                      message: `Remover empresa "${target.name}"? Todos os produtos e serviços vinculados a ela também serão excluídos permanentemente.`,
+                      confirmLabel: 'Excluir Empresa',
+                      variant: 'danger',
+                      onConfirm: () => {
+                        deleteBusiness(target.id);
+                        showAdminToast(`Empresa "${target.name}" removida com sucesso.`);
+                      },
+                    });
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-bold text-red-600 dark:text-red-400 transition cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4 shrink-0" />
+                  <span>Deletar</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Modal de Convite para Empresa Reivindicar Perfil */}

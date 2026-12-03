@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { isFounderPlan } from '../../utils/planPricing';
 import { formatServicePrice, getServiceModeLabel, getServiceWhatsAppMessage } from '../../utils/serviceFormatters';
-import { getBusinessCoverUrl, getBusinessLogoUrl } from '../../utils/businessMedia';
+import { getBusinessCoverUrl, getBusinessLogoUrl, isUnclaimedGoogleMapsBusiness } from '../../utils/businessMedia';
 import { BusinessShareControls } from '../common/BusinessShareControls';
 import {
   normalizeWhatsappUrl,
@@ -157,6 +157,15 @@ export const BusinessDetailModal: React.FC = () => {
             </div>
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent" />
+
+          {isUnclaimedGoogleMapsBusiness(business) && (
+            <div className="absolute top-3.5 left-4 z-10 max-w-[calc(100%-10.5rem)]">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-950/80 backdrop-blur-xs border border-white/20 text-[10px] sm:text-xs font-medium text-slate-100 shadow-sm max-w-full">
+                <MapPin className="w-3 h-3 text-amber-400 shrink-0" />
+                <span className="truncate">Dados extraídos do Google Maps</span>
+              </span>
+            </div>
+          )}
 
           {/* Top action buttons */}
           <div className="absolute top-4 right-4 z-10 flex items-center gap-2">

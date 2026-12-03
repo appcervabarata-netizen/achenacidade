@@ -59,6 +59,66 @@ async function fetchBusinessLogoAsFile(
   return tryFetchBlob(shareLogoUrl);
 }
 
+export async function shareBusinessDirectly(params: {
+  business: Business;
+  city?: City | null;
+  categoryName?: string;
+  onNotify?: (message: string) => void;
+}): Promise<'shared' | 'aborted' | 'unavailable'> {
+  const { business, city, categoryName, onNotify } = params;
+  const shareData = buildBusinessShareData(business, city, categoryName);
+
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      const resolvedLogoUrl = getBusinessLogoUrl(business);
+      let logoFile: File | null = null;
+      if (resolvedLogoUrl && typeof navigator.canShare === 'function') {
+        logoFile = await fetchBusinessLogoAsFile(
+          resolvedLogoUrl,
+          shareData.shareLogoEndpoint,
+          getBusinessSlug(business)
+        );
+      }
+
+      const basePayload: ShareData = {
+        title: shareData.businessName,
+        text: `${shareData.businessName}\n${shareData.shortDescription}`,
+        url: shareData.publicUrl,
+      };
+
+      if (
+        logoFile &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [logoFile], title: basePayload.title, text: basePayload.text })
+      ) {
+        try {
+          await navigator.share({
+            title: shareData.businessName,
+            text: `${shareData.businessName}\n${shareData.shortDescription}\n\n${shareData.publicUrl}`,
+            url: shareData.publicUrl,
+            files: [logoFile],
+          });
+          return 'shared';
+        } catch (fileShareErr) {
+          if (fileShareErr instanceof DOMException && fileShareErr.name === 'AbortError') {
+            return 'aborted';
+          }
+        }
+      }
+
+      await navigator.share(basePayload);
+      return 'shared';
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return 'aborted';
+      }
+    }
+  }
+
+  onNotify?.('Abrindo opções de compartilhamento...');
+  return 'unavailable';
+}
+
 export const BusinessShareControls: React.FC<BusinessShareControlsProps> = ({
   business,
   city,
@@ -111,46 +171,8 @@ export const BusinessShareControls: React.FC<BusinessShareControlsProps> = ({
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       setIsPreparingShare(true);
       try {
-        const resolvedLogoUrl = getBusinessLogoUrl(business);
-        let logoFile: File | null = null;
-        if (resolvedLogoUrl && typeof navigator.canShare === 'function') {
-          logoFile = await fetchBusinessLogoAsFile(
-            resolvedLogoUrl,
-            shareData.shareLogoEndpoint,
-            getBusinessSlug(business)
-          );
-        }
-
-        const basePayload: ShareData = {
-          title: shareData.businessName,
-          text: `${shareData.businessName}\n${shareData.shortDescription}`,
-          url: shareData.publicUrl,
-        };
-
-        if (
-          logoFile &&
-          typeof navigator.canShare === 'function' &&
-          navigator.canShare({ files: [logoFile], title: basePayload.title, text: basePayload.text })
-        ) {
-          try {
-            await navigator.share({
-              title: shareData.businessName,
-              text: `${shareData.businessName}\n${shareData.shortDescription}\n\n${shareData.publicUrl}`,
-              url: shareData.publicUrl,
-              files: [logoFile],
-            });
-            return;
-          } catch (fileShareErr) {
-            if (fileShareErr instanceof DOMException && fileShareErr.name === 'AbortError') {
-              return;
-            }
-          }
-        }
-
-        await navigator.share(basePayload);
-        return;
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') {
+        const result = await shareBusinessDirectly({ business, city, categoryName });
+        if (result === 'shared' || result === 'aborted') {
           return;
         }
       } finally {

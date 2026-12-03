@@ -16,7 +16,7 @@ import {
   Award,
 } from 'lucide-react';
 import { isFounderPlan, isVipPlan } from '../../utils/planPricing';
-import { getBusinessCoverUrl, getBusinessLogoUrl } from '../../utils/businessMedia';
+import { getBusinessCoverUrl, getBusinessLogoUrl, isUnclaimedGoogleMapsBusiness } from '../../utils/businessMedia';
 
 export const StoresPage: React.FC = () => {
   const {
@@ -213,6 +213,15 @@ export const StoresPage: React.FC = () => {
                         </div>
                       )}
                       <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-transparent" />
+
+                      {isUnclaimedGoogleMapsBusiness(biz) && (
+                        <div className="absolute top-2 left-2 z-10 max-w-[calc(100%-3rem)]">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/80 backdrop-blur-xs border border-white/15 text-[9px] sm:text-[10px] font-medium text-slate-100 shadow-xs max-w-full">
+                            <MapPin className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-amber-400 shrink-0" />
+                            <span className="truncate">Dados extraídos do Google Maps</span>
+                          </span>
+                        </div>
+                      )}
 
                       {/* Favorite Button */}
                       <button
