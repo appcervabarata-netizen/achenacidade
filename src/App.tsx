@@ -36,6 +36,7 @@ import { PushLiveBanner } from './components/notifications/PushLiveBanner';
 import { PlanPaymentModal } from './components/payment/PlanPaymentModal';
 import { CheckoutPage } from './components/payment/CheckoutPage';
 import { OfflineIndicator } from './components/common/OfflineIndicator';
+import { PWAInstallBanner } from './components/common/PWAInstallBanner';
 
 function GmpQuotaBanner({ visible }: { visible: boolean }) {
   if (!visible) return null;
@@ -106,6 +107,7 @@ function AppContent() {
       <>
         <GmpQuotaBanner visible={gmpQuotaExceeded} />
         {siteModeConfig.mode === 'launch' ? <LaunchPage /> : <MaintenancePage />}
+        <PWAInstallBanner />
         <OfflineIndicator />
       </>
     );
@@ -192,6 +194,16 @@ function AppContent() {
         planId={paymentModalData.planId}
         businessId={paymentModalData.businessId}
         billingCycle={paymentModalData.billingCycle}
+      />
+
+      {/* Automatic Mobile & Browser PWA Install Prompt */}
+      <PWAInstallBanner
+        hasBottomNav={!hideChrome || showStoreOwnerBottomMenu}
+        hidden={
+          currentView === 'admin' ||
+          currentView === 'admin_login' ||
+          currentView === 'checkout'
+        }
       />
 
       {/* PWA Offline Connection Banner */}

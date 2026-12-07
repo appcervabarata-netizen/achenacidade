@@ -4,7 +4,22 @@ import App from './App.tsx';
 import './index.css';
 
 if (typeof window !== 'undefined') {
-  (window as any).gm_authFailure = () => {
+  const win = window as unknown as {
+    __deferredPWAInstallPrompt?: Event | null;
+    gm_authFailure?: () => void;
+  };
+
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    win.__deferredPWAInstallPrompt = event;
+    window.dispatchEvent(new CustomEvent('achenacidade-pwa-prompt-ready'));
+  });
+
+  window.addEventListener('appinstalled', () => {
+    win.__deferredPWAInstallPrompt = null;
+  });
+
+  win.gm_authFailure = () => {
     window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
   };
   const origError = console.error;

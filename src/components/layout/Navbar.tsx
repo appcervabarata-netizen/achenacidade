@@ -16,6 +16,7 @@ import {
   Bell,
   BellRing,
 } from 'lucide-react';
+import { PWAInstallButton } from '../common/PWAInstallButton';
 
 export const Navbar: React.FC = () => {
   const {
@@ -161,8 +162,10 @@ export const Navbar: React.FC = () => {
           )}
         </button>
 
-        {/* Zone 3: Actions (Alertas, Favorites, Cadastrar Loja, Login/Account) - Hidden on mobile as requested */}
+        {/* Zone 3: Actions (PWA Install, Alertas, Favorites, Cadastrar Loja, Login/Account) - Hidden on mobile as requested */}
         <div className="hidden sm:flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <PWAInstallButton compact />
+
           {/* Push Notifications Bell Button */}
           <button
             onClick={() => openModal('notifications')}

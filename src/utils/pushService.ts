@@ -51,8 +51,11 @@ export async function getActiveSWRegistration(): Promise<ServiceWorkerRegistrati
     const existing = await navigator.serviceWorker.getRegistration('/');
     if (existing) return existing;
 
+    const regs = await navigator.serviceWorker.getRegistrations();
+    if (regs.length > 0) return regs[0];
+
     const timeoutPromise = new Promise<null>((resolve) => {
-      setTimeout(() => resolve(null), 2000);
+      setTimeout(() => resolve(null), 4000);
     });
 
     const readyReg = await Promise.race([navigator.serviceWorker.ready, timeoutPromise]);
