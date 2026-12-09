@@ -68,6 +68,7 @@ import {
   runGoogleMapsImportBatch,
   fetchGooglePlacePhotoByPlaceId,
   lookupGooglePlaceLink,
+  resolveGooglePlacePrimaryPhoto,
   normalizeBusinessSignature,
   normalizeExtractionFields,
   resolveGoogleMapsApiKey,
@@ -170,8 +171,11 @@ interface LocalBusinessMirrorEntry {
   photoUrl?: string;
   coverUrl?: string;
   cityId?: string;
+  address?: string;
   neighborhood?: string;
   categoryId?: string;
+  googleMapsUri?: string;
+  googlePlaceId?: string;
 }
 
 const localBusinessesMirror = new Map<string, LocalBusinessMirrorEntry>();
@@ -190,8 +194,11 @@ function upsertLocalBusinessMirror(b: any) {
     photoUrl: b.photoUrl !== undefined ? String(b.photoUrl || '') : (b.photo_url !== undefined ? String(b.photo_url || '') : existing?.photoUrl),
     coverUrl: b.coverUrl !== undefined ? String(b.coverUrl || '') : (b.cover_url !== undefined ? String(b.cover_url || '') : existing?.coverUrl),
     cityId: b.cityId !== undefined ? String(b.cityId || '') : existing?.cityId,
+    address: b.address !== undefined ? String(b.address || '') : existing?.address,
     neighborhood: b.neighborhood !== undefined ? String(b.neighborhood || '') : existing?.neighborhood,
     categoryId: b.categoryId !== undefined ? String(b.categoryId || '') : existing?.categoryId,
+    googleMapsUri: b.googleMapsUri !== undefined ? String(b.googleMapsUri || '') : (b.google_maps_uri !== undefined ? String(b.google_maps_uri || '') : existing?.googleMapsUri),
+    googlePlaceId: b.googlePlaceId !== undefined ? String(b.googlePlaceId || '') : (b.google_place_id !== undefined ? String(b.google_place_id || '') : existing?.googlePlaceId),
   });
 }
 
@@ -3701,6 +3708,58 @@ app.put('/api/google-maps/drafts/:id', async (req, res) => {
   res.json({ success: true, databaseEnabled: false, draft: localDraft });
 });
 
+async function ensureDraftHasPrimaryPhoto(
+  draft: DbGoogleMapsBusinessDraft,
+  databaseEnabled: boolean
+): Promise<{ draft: DbGoogleMapsBusinessDraft; quotaExceeded: boolean }> {
+  if ((draft.photoUrl || '').trim()) {
+    return { draft, quotaExceeded: false };
+  }
+
+  const resolved = await resolveGooglePlacePrimaryPhoto({
+    googlePlaceId: draft.googlePlaceId,
+    name: draft.name,
+    address: draft.address,
+    neighborhood: draft.neighborhood,
+    city: draft.cityName || 'Alagoinhas - BA',
+  });
+
+  if (resolved.quotaExceeded) {
+    return { draft, quotaExceeded: true };
+  }
+
+  const updates: Partial<DbGoogleMapsBusinessDraft> = {};
+  if (resolved.photoUrl) updates.photoUrl = resolved.photoUrl;
+  if (resolved.photoAttributionName) updates.photoAttributionName = resolved.photoAttributionName;
+  if (resolved.photoAttributionUri) updates.photoAttributionUri = resolved.photoAttributionUri;
+  if (!draft.googlePlaceId && resolved.googlePlaceId) updates.googlePlaceId = resolved.googlePlaceId;
+  if (!draft.googleMapsUri && resolved.googleMapsUri) updates.googleMapsUri = resolved.googleMapsUri;
+
+  if (Object.keys(updates).length === 0) {
+    return { draft, quotaExceeded: false };
+  }
+
+  let updatedDraft: DbGoogleMapsBusinessDraft = {
+    ...draft,
+    ...updates,
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (databaseEnabled) {
+    try {
+      const updatedDb = await updateBusinessDraftInDb(draft.id, updates);
+      if (updatedDb) {
+        updatedDraft = updatedDb;
+      }
+    } catch {
+      // Keep in-memory enriched draft if transient error
+    }
+  }
+  localBusinessDrafts.set(draft.id, updatedDraft);
+
+  return { draft: updatedDraft, quotaExceeded: false };
+}
+
 app.post('/api/google-maps/drafts/approve-bulk', async (req, res) => {
   const adminSess = await requireAdminSession(req, res);
   if (!adminSess) return;
@@ -3717,10 +3776,19 @@ app.post('/api/google-maps/drafts/approve-bulk', async (req, res) => {
       Array.from(localBusinessesMirror.values()).map((b) => b.slug).filter(Boolean)
     );
     const createdBusinesses: any[] = [];
+    let quotaHit = false;
 
     for (const id of ids) {
-      const draft = drafts.find((d) => d.id === id);
+      let draft = drafts.find((d) => d.id === id);
       if (!draft || draft.status === 'approved') continue;
+
+      if (!quotaHit && !(draft.photoUrl || '').trim()) {
+        const photoAttempt = await ensureDraftHasPrimaryPhoto(draft, databaseEnabled);
+        draft = photoAttempt.draft;
+        if (photoAttempt.quotaExceeded) {
+          quotaHit = true;
+        }
+      }
 
       const newBusiness = buildApprovedBusinessFromDraft(draft, existingSlugs);
       upsertLocalBusinessMirror(newBusiness);
@@ -3762,10 +3830,15 @@ app.post('/api/google-maps/drafts/:id/approve', async (req, res) => {
   const { id } = req.params;
   try {
     const { drafts, databaseEnabled } = await listAllDraftsMerged();
-    const draft = drafts.find((d) => d.id === id);
+    let draft = drafts.find((d) => d.id === id);
     if (!draft) {
       res.status(404).json({ success: false, error: 'Rascunho não encontrado.' });
       return;
+    }
+
+    if (!(draft.photoUrl || '').trim()) {
+      const photoAttempt = await ensureDraftHasPrimaryPhoto(draft, databaseEnabled);
+      draft = photoAttempt.draft;
     }
 
     const existingSlugs = new Set(
@@ -3814,22 +3887,34 @@ app.post('/api/google-maps/drafts/:id/fetch-photo', async (req, res) => {
       return;
     }
 
-    const photoResult = await fetchGooglePlacePhotoByPlaceId(draft.googlePlaceId);
-    if (!photoResult.success || !photoResult.photo?.photoUrl) {
-      res.status(400).json({
+    const photoResult = await resolveGooglePlacePrimaryPhoto({
+      googlePlaceId: draft.googlePlaceId,
+      name: draft.name,
+      address: draft.address,
+      neighborhood: draft.neighborhood,
+      city: draft.cityName || 'Alagoinhas - BA',
+    });
+    if (!photoResult.success || !photoResult.photoUrl) {
+      res.status(photoResult.quotaExceeded ? 429 : 400).json({
         success: false,
-        error: photoResult.error || 'Nenhuma foto localizada no Google Maps para este local.',
+        error: photoResult.error || 'Nenhuma foto localizada no Google Place para este local.',
       });
       return;
     }
 
     const updates: Partial<DbGoogleMapsBusinessDraft> = {
-      photoUrl: photoResult.photo.photoUrl,
-      ...(photoResult.photo.photoAttributionName
-        ? { photoAttributionName: photoResult.photo.photoAttributionName }
+      photoUrl: photoResult.photoUrl,
+      ...(photoResult.photoAttributionName
+        ? { photoAttributionName: photoResult.photoAttributionName }
         : {}),
-      ...(photoResult.photo.photoAttributionUri
-        ? { photoAttributionUri: photoResult.photo.photoAttributionUri }
+      ...(photoResult.photoAttributionUri
+        ? { photoAttributionUri: photoResult.photoAttributionUri }
+        : {}),
+      ...(!draft.googlePlaceId && photoResult.googlePlaceId
+        ? { googlePlaceId: photoResult.googlePlaceId }
+        : {}),
+      ...(!draft.googleMapsUri && photoResult.googleMapsUri
+        ? { googleMapsUri: photoResult.googleMapsUri }
         : {}),
     };
 
@@ -3844,6 +3929,31 @@ app.post('/api/google-maps/drafts/:id/fetch-photo', async (req, res) => {
       if (updatedDb) {
         updatedDraft = updatedDb;
       }
+      if (draft.approvedBusinessId) {
+        try {
+          const dir = await readAllDirectoryData();
+          const linkedBiz = dir.businesses.find((b: any) => b.id === draft.approvedBusinessId);
+          if (linkedBiz) {
+            const bizPatch: Record<string, unknown> = {
+              ...(linkedBiz.photoUrl ? {} : { photoUrl: photoResult.photoUrl }),
+              ...(linkedBiz.logoUrl ? {} : { logoUrl: photoResult.photoUrl }),
+              ...(linkedBiz.coverUrl ? {} : { coverUrl: photoResult.photoUrl }),
+              ...(!linkedBiz.googlePlaceId && photoResult.googlePlaceId
+                ? { googlePlaceId: photoResult.googlePlaceId }
+                : {}),
+              ...(!linkedBiz.googleMapsUri && photoResult.googleMapsUri
+                ? { googleMapsUri: photoResult.googleMapsUri }
+                : {}),
+            };
+            if (Object.keys(bizPatch).length > 0) {
+              await updateEntityById('businesses', linkedBiz.id, bizPatch);
+              upsertLocalBusinessMirror({ ...linkedBiz, ...bizPatch });
+            }
+          }
+        } catch {
+          // Ignore linked business update error
+        }
+      }
     }
     localBusinessDrafts.set(id, updatedDraft);
 
@@ -3854,6 +3964,276 @@ app.post('/api/google-maps/drafts/:id/fetch-photo', async (req, res) => {
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Erro ao buscar foto no Google Maps.';
+    res.status(500).json({ success: false, error: message });
+  }
+});
+
+app.post('/api/google-maps/businesses/:id/fetch-photo', async (req, res) => {
+  const session = await resolveSessionFromRequest(req);
+  const { id } = req.params;
+  if (!session || (session.role !== 'admin' && (session.role !== 'business' || session.businessId !== id))) {
+    res.status(403).json({
+      success: false,
+      error: 'Faça login como administrador ou lojista proprietário para buscar a foto no Google Place.',
+    });
+    return;
+  }
+
+  const body = (req.body || {}) as {
+    name?: string;
+    address?: string;
+    neighborhood?: string;
+    city?: string;
+    googlePlaceId?: string;
+    replaceExisting?: boolean;
+  };
+
+  try {
+    let existingBiz: any = localBusinessesMirror.get(id) || null;
+    let citiesList = localCatalogSnapshot.cities;
+    const dbEnabled = isDatabaseConfigured();
+
+    if (dbEnabled) {
+      try {
+        const dir = await readAllDirectoryData();
+        if (Array.isArray(dir.cities) && dir.cities.length > 0) {
+          citiesList = dir.cities;
+        }
+        const dbBiz = dir.businesses.find((b: any) => b.id === id);
+        if (dbBiz) {
+          existingBiz = dbBiz;
+          upsertLocalBusinessMirror(dbBiz);
+        }
+      } catch (err) {
+        if (isTransientConnectionError(err)) {
+          await closePool().catch(() => {});
+        }
+      }
+    }
+
+    const bizName = (body.name || existingBiz?.name || '').trim();
+    if (!bizName) {
+      res.status(400).json({
+        success: false,
+        error: 'Nome da empresa ausente para buscar a foto no Google Place.',
+      });
+      return;
+    }
+
+    const matchedCity = citiesList.find((c) => c.id === existingBiz?.cityId);
+    const cityLabel =
+      (body.city || '').trim() ||
+      (matchedCity ? `${matchedCity.name} - ${matchedCity.state}` : 'Alagoinhas - BA');
+
+    const resolved = await resolveGooglePlacePrimaryPhoto({
+      googlePlaceId: (body.googlePlaceId || existingBiz?.googlePlaceId || '').trim() || undefined,
+      name: bizName,
+      address: (body.address ?? existingBiz?.address ?? '').trim() || undefined,
+      neighborhood: (body.neighborhood ?? existingBiz?.neighborhood ?? '').trim() || undefined,
+      city: cityLabel,
+    });
+
+    if (!resolved.success || !resolved.photoUrl) {
+      res.status(resolved.quotaExceeded ? 429 : 400).json({
+        success: false,
+        error: resolved.error || 'Nenhuma foto pública encontrada no Google Place para esta empresa.',
+      });
+      return;
+    }
+
+    const replaceAll = Boolean(body.replaceExisting);
+    const currentLogo = (existingBiz?.logoUrl || '').trim();
+    const currentCover = (existingBiz?.coverUrl || '').trim();
+    const currentPhoto = (existingBiz?.photoUrl || '').trim();
+
+    const nextLogoUrl = replaceAll || !currentLogo ? resolved.photoUrl : currentLogo;
+    const nextCoverUrl = replaceAll || !currentCover ? resolved.photoUrl : currentCover;
+    const nextPhotoUrl = replaceAll || !currentPhoto ? resolved.photoUrl : currentPhoto;
+
+    const businessUpdates: Record<string, unknown> = {
+      logoUrl: nextLogoUrl,
+      coverUrl: nextCoverUrl,
+      photoUrl: nextPhotoUrl,
+      ...(!existingBiz?.googlePlaceId && resolved.googlePlaceId
+        ? { googlePlaceId: resolved.googlePlaceId }
+        : {}),
+      ...(!existingBiz?.googleMapsUri && resolved.googleMapsUri
+        ? { googleMapsUri: resolved.googleMapsUri }
+        : {}),
+    };
+
+    if (dbEnabled) {
+      try {
+        await updateEntityById('businesses', id, businessUpdates);
+      } catch (err) {
+        if (!isTransientConnectionError(err)) {
+          throw err;
+        }
+        await closePool().catch(() => {});
+      }
+    }
+    upsertLocalBusinessMirror({ ...(existingBiz || { id, name: bizName }), ...businessUpdates });
+
+    res.json({
+      success: true,
+      databaseEnabled: dbEnabled,
+      photoUrl: resolved.photoUrl,
+      logoUrl: nextLogoUrl,
+      coverUrl: nextCoverUrl,
+      ...(resolved.googlePlaceId ? { googlePlaceId: resolved.googlePlaceId } : {}),
+      ...(resolved.googleMapsUri ? { googleMapsUri: resolved.googleMapsUri } : {}),
+      ...(resolved.photoAttributionName
+        ? { photoAttributionName: resolved.photoAttributionName }
+        : {}),
+      ...(resolved.photoAttributionUri
+        ? { photoAttributionUri: resolved.photoAttributionUri }
+        : {}),
+      businessUpdates,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Erro ao buscar foto no Google Place.';
+    res.status(500).json({ success: false, error: message });
+  }
+});
+
+app.post('/api/google-maps/businesses/backfill-photos', async (req, res) => {
+  const adminSess = await requireAdminSession(req, res);
+  if (!adminSess) return;
+
+  const { includeDrafts = true, maxItems = 25 } = (req.body || {}) as {
+    includeDrafts?: boolean;
+    maxItems?: number;
+  };
+  const limit = Math.max(1, Math.min(50, Math.round(Number(maxItems) || 25)));
+
+  try {
+    const dbEnabled = isDatabaseConfigured();
+    let allBusinesses: any[] = [];
+    let citiesList = localCatalogSnapshot.cities;
+
+    if (dbEnabled) {
+      const dir = await readAllDirectoryData();
+      allBusinesses = Array.isArray(dir.businesses) ? dir.businesses : [];
+      if (Array.isArray(dir.cities) && dir.cities.length > 0) {
+        citiesList = dir.cities;
+      }
+      for (const b of allBusinesses) upsertLocalBusinessMirror(b);
+    } else {
+      allBusinesses = Array.from(localBusinessesMirror.values());
+    }
+
+    const targetBusinesses = allBusinesses.filter((b) => {
+      const hasLogo = Boolean((b.logoUrl || '').trim());
+      const hasCover = Boolean((b.coverUrl || '').trim());
+      const hasPhoto = Boolean((b.photoUrl || '').trim());
+      if (hasLogo && hasCover && hasPhoto) return false;
+      const isGmp =
+        Boolean(b.id?.startsWith('biz-gmp-')) ||
+        Boolean((b.googlePlaceId || '').trim()) ||
+        (!hasLogo && !hasCover && !hasPhoto);
+      return isGmp;
+    });
+
+    const updatedBusinesses: Array<Record<string, unknown>> = [];
+    let checkedCount = 0;
+    let failedCount = 0;
+    let quotaExceeded = false;
+
+    for (const biz of targetBusinesses.slice(0, limit)) {
+      checkedCount += 1;
+      const existingPhoto = (biz.photoUrl || '').trim() || (biz.coverUrl || '').trim() || (biz.logoUrl || '').trim();
+      let resolvedUrl = existingPhoto;
+      let discoveredPlaceId: string | undefined;
+      let discoveredMapsUri: string | undefined;
+
+      if (!resolvedUrl) {
+        const matchedCity = citiesList.find((c) => c.id === biz.cityId);
+        const cityLabel = matchedCity
+          ? `${matchedCity.name} - ${matchedCity.state}`
+          : 'Alagoinhas - BA';
+        const photoAttempt = await resolveGooglePlacePrimaryPhoto({
+          googlePlaceId: biz.googlePlaceId,
+          name: biz.name,
+          address: biz.address,
+          neighborhood: biz.neighborhood,
+          city: cityLabel,
+        });
+        if (photoAttempt.quotaExceeded) {
+          quotaExceeded = true;
+          break;
+        }
+        if (photoAttempt.success && photoAttempt.photoUrl) {
+          resolvedUrl = photoAttempt.photoUrl;
+          discoveredPlaceId = photoAttempt.googlePlaceId;
+          discoveredMapsUri = photoAttempt.googleMapsUri;
+        }
+      }
+
+      if (!resolvedUrl) {
+        failedCount += 1;
+        continue;
+      }
+
+      const patch: Record<string, unknown> = {
+        ...((biz.logoUrl || '').trim() ? {} : { logoUrl: resolvedUrl }),
+        ...((biz.coverUrl || '').trim() ? {} : { coverUrl: resolvedUrl }),
+        ...((biz.photoUrl || '').trim() ? {} : { photoUrl: resolvedUrl }),
+        ...(!biz.googlePlaceId && discoveredPlaceId ? { googlePlaceId: discoveredPlaceId } : {}),
+        ...(!biz.googleMapsUri && discoveredMapsUri ? { googleMapsUri: discoveredMapsUri } : {}),
+      };
+
+      if (Object.keys(patch).length > 0) {
+        if (dbEnabled) {
+          await updateEntityById('businesses', biz.id, patch);
+        }
+        upsertLocalBusinessMirror({ ...biz, ...patch });
+        updatedBusinesses.push({ id: biz.id, ...patch });
+      }
+    }
+
+    let updatedDraftsCount = 0;
+    if (includeDrafts && !quotaExceeded) {
+      const remaining = Math.max(0, limit - checkedCount);
+      if (remaining > 0) {
+        const { drafts } = await listAllDraftsMerged();
+        const missingDrafts = drafts.filter(
+          (d) => d.status === 'pending' && !(d.photoUrl || '').trim()
+        );
+        for (const d of missingDrafts.slice(0, remaining)) {
+          checkedCount += 1;
+          const attempt = await ensureDraftHasPrimaryPhoto(d, dbEnabled);
+          if (attempt.quotaExceeded) {
+            quotaExceeded = true;
+            break;
+          }
+          if ((attempt.draft.photoUrl || '').trim()) {
+            updatedDraftsCount += 1;
+          } else {
+            failedCount += 1;
+          }
+        }
+      }
+    }
+
+    const summary =
+      updatedBusinesses.length > 0 || updatedDraftsCount > 0
+        ? `${updatedBusinesses.length} empresa(s) e ${updatedDraftsCount} rascunho(s) atualizados com foto principal do Google Place (Logomarca e Capa).`
+        : quotaExceeded
+        ? 'Limite temporário da API do Google Maps atingido durante a busca.'
+        : 'Nenhuma nova foto pública disponível no Google Place para os cadastros sem imagem.';
+
+    res.status(quotaExceeded && updatedBusinesses.length === 0 ? 429 : 200).json({
+      success: !quotaExceeded || updatedBusinesses.length > 0 || updatedDraftsCount > 0,
+      databaseEnabled: dbEnabled,
+      updatedBusinesses,
+      updatedDraftsCount,
+      checkedCount,
+      failedCount,
+      quotaExceeded,
+      summary,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Erro ao atualizar fotos do Google Place.';
     res.status(500).json({ success: false, error: message });
   }
 });

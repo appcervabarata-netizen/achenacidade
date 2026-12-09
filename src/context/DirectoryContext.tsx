@@ -145,6 +145,7 @@ interface DirectoryContextType {
   updateBusiness: (id: string, updates: Partial<Business>) => void;
   deleteBusiness: (id: string) => void;
   registerApprovedBusinessesFromDrafts: (newBusinesses: Business[]) => void;
+  applyBusinessUpdatesBatch: (updatesList: Array<Partial<Business> & { id: string }>) => void;
 
   // Google Maps Quota Banner Flag
   gmpQuotaExceeded: boolean;
@@ -2517,6 +2518,25 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
   };
 
+  const applyBusinessUpdatesBatch = (updatesList: Array<Partial<Business> & { id: string }>) => {
+    if (!Array.isArray(updatesList) || updatesList.length === 0) return;
+    const byId = new Map<string, Partial<Business> & { id: string }>();
+    for (const item of updatesList) {
+      if (item && item.id) byId.set(item.id, item);
+    }
+    if (byId.size === 0) return;
+    setBusinesses((prev) =>
+      prev.map((b) => {
+        const patch = byId.get(b.id);
+        return patch ? sanitizeBusinessForState({ ...b, ...patch }) : b;
+      })
+    );
+    if (currentBusinessAuth && byId.has(currentBusinessAuth.id)) {
+      const authPatch = byId.get(currentBusinessAuth.id)!;
+      setCurrentBusinessAuth((prev) => (prev ? sanitizeBusinessForState({ ...prev, ...authPatch }) : null));
+    }
+  };
+
   const updateBusiness = (id: string, updates: Partial<Business>) => {
     const { password: rawPwd, ...safeUpdates } = updates;
     const stateUpdates: Partial<Business> = {
@@ -3807,6 +3827,7 @@ export const DirectoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         updateBusiness,
         deleteBusiness,
         registerApprovedBusinessesFromDrafts,
+        applyBusinessUpdatesBatch,
         gmpQuotaExceeded,
 
         products,

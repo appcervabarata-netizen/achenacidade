@@ -10,7 +10,7 @@ import {
   normalizeWhatsappUrl,
   resolveBusinessGoogleMapsUrl,
 } from '../../utils/seoHelper';
-import { lookupGoogleMapsPlaceViaApi } from '../../utils/apiSync';
+import { fetchBusinessGooglePlacePhotoViaApi, lookupGoogleMapsPlaceViaApi } from '../../utils/apiSync';
 import { BusinessShareControls } from '../common/BusinessShareControls';
 import {
   X,
@@ -36,6 +36,7 @@ import {
   Compass,
   ExternalLink,
   Loader2,
+  Image as ImageIcon,
 } from 'lucide-react';
 
 interface AdminBusinessEditModalProps {
@@ -59,13 +60,18 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
   plans,
   initialTab = 'geral',
 }) => {
-  const { authSession } = useDirectory();
+  const { authSession, applyBusinessUpdatesBatch } = useDirectory();
   const [activeTab, setActiveTab] = useState<'geral' | 'contato' | 'midia' | 'apresentacao' | 'acesso'>(initialTab);
   const [showPassword, setShowPassword] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [copiedCreds, setCopiedCreds] = useState(false);
   const [isLookingUpMaps, setIsLookingUpMaps] = useState(false);
   const [mapsLookupFeedback, setMapsLookupFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [isFetchingPlacePhoto, setIsFetchingPlacePhoto] = useState(false);
+  const [placePhotoFeedback, setPlacePhotoFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
@@ -123,8 +129,8 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
         instagram: business.instagram || '',
         facebook: business.facebook || '',
         website: business.website || '',
-        logoUrl: business.logoUrl || '',
-        coverUrl: business.coverUrl || '',
+        logoUrl: business.logoUrl || business.photoUrl || '',
+        coverUrl: business.coverUrl || business.photoUrl || '',
         photoUrl: business.photoUrl || '',
         password: '',
       });
@@ -132,6 +138,7 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
       setSaveSuccess(false);
       setCopiedCreds(false);
       setMapsLookupFeedback(null);
+      setPlacePhotoFeedback(null);
     }
   }, [business, cities, categories, plans, initialTab]);
 
@@ -169,8 +176,8 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
       instagram: formData.instagram.trim(),
       facebook: formData.facebook.trim(),
       website: formData.website.trim(),
-      logoUrl: formData.logoUrl.trim() || formData.photoUrl.trim() || business.logoUrl,
-      coverUrl: formData.coverUrl.trim() || formData.photoUrl.trim(),
+      logoUrl: formData.logoUrl.trim() || formData.photoUrl.trim() || formData.coverUrl.trim() || business.logoUrl || '',
+      coverUrl: formData.coverUrl.trim() || formData.photoUrl.trim() || formData.logoUrl.trim(),
       photoUrl: formData.photoUrl.trim(),
       ...(formData.password.trim() ? { password: formData.password.trim() } : {}),
     });
@@ -214,10 +221,75 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
       ...prev,
       ...(res.googleMapsUri ? { googleMapsUri: res.googleMapsUri } : {}),
       ...(res.googlePlaceId ? { googlePlaceId: res.googlePlaceId } : {}),
+      ...(res.photoUrl && !prev.photoUrl.trim() ? { photoUrl: res.photoUrl } : {}),
+      ...(res.photoUrl && !prev.logoUrl.trim() ? { logoUrl: res.photoUrl } : {}),
+      ...(res.photoUrl && !prev.coverUrl.trim() ? { coverUrl: res.photoUrl } : {}),
     }));
     setMapsLookupFeedback({
       type: 'success',
-      text: `Link encontrado para "${res.displayName || formData.name}". Clique em "Salvar Alterações da Loja" para gravar no banco.`,
+      text: res.photoUrl
+        ? `Link e foto principal encontrados para "${res.displayName || formData.name}". Clique em "Salvar Alterações da Loja" para gravar no banco.`
+        : `Link encontrado para "${res.displayName || formData.name}". Clique em "Salvar Alterações da Loja" para gravar no banco.`,
+    });
+  };
+
+  const handleFetchGooglePlacePhoto = async (replaceExisting = false) => {
+    if (isFetchingPlacePhoto) return;
+    if (!authSession.token) {
+      setPlacePhotoFeedback({
+        type: 'error',
+        text: 'Sessão administrativa ausente. Cole a URL da foto manualmente abaixo.',
+      });
+      return;
+    }
+    setIsFetchingPlacePhoto(true);
+    setPlacePhotoFeedback(null);
+    const selectedCity = cities.find((c) => c.id === formData.cityId);
+    const res = await fetchBusinessGooglePlacePhotoViaApi(authSession.token, business.id, {
+      name: formData.name.trim() || business.name,
+      address: formData.address.trim(),
+      neighborhood: formData.neighborhood.trim(),
+      city: selectedCity ? `${selectedCity.name} - ${selectedCity.state}` : 'Alagoinhas - BA',
+      googlePlaceId: formData.googlePlaceId.trim() || undefined,
+      replaceExisting,
+    });
+    setIsFetchingPlacePhoto(false);
+
+    if (!res.success || !res.photoUrl) {
+      setPlacePhotoFeedback({
+        type: 'error',
+        text: res.error || 'Não foi possível localizar foto pública no Google Place para esta loja.',
+      });
+      return;
+    }
+
+    const nextLogo = replaceExisting || !formData.logoUrl.trim() ? res.photoUrl : formData.logoUrl.trim();
+    const nextCover = replaceExisting || !formData.coverUrl.trim() ? res.photoUrl : formData.coverUrl.trim();
+    const nextPhoto = replaceExisting || !formData.photoUrl.trim() ? res.photoUrl : formData.photoUrl.trim();
+
+    setFormData((prev) => ({
+      ...prev,
+      logoUrl: nextLogo,
+      coverUrl: nextCover,
+      photoUrl: nextPhoto,
+      ...(res.googlePlaceId && !prev.googlePlaceId.trim() ? { googlePlaceId: res.googlePlaceId } : {}),
+      ...(res.googleMapsUri && !prev.googleMapsUri.trim() ? { googleMapsUri: res.googleMapsUri } : {}),
+    }));
+
+    applyBusinessUpdatesBatch([
+      {
+        id: business.id,
+        logoUrl: nextLogo,
+        coverUrl: nextCover,
+        photoUrl: nextPhoto,
+        ...(res.googlePlaceId && !business.googlePlaceId ? { googlePlaceId: res.googlePlaceId } : {}),
+        ...(res.googleMapsUri && !business.googleMapsUri ? { googleMapsUri: res.googleMapsUri } : {}),
+      },
+    ]);
+
+    setPlacePhotoFeedback({
+      type: 'success',
+      text: 'Imagem principal obtida do Google Place e aplicada em Logomarca e Capa!',
     });
   };
 
@@ -717,12 +789,72 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
           {/* TAB 3: LOGO & CAPA */}
           {activeTab === 'midia' && (
             <div className="space-y-5">
+              <div className="p-3.5 rounded-2xl border border-blue-200/80 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/30 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs text-slate-800 dark:text-slate-200">
+                    <span className="font-bold flex items-center gap-1.5">
+                      <ImageIcon className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                      <span>Imagem Principal do Google Place (Logomarca e Capa)</span>
+                    </span>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                      Puxa o link da imagem principal cadastrada no Google Place e preenche automaticamente os campos vazios de Logomarca e Capa.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isFetchingPlacePhoto}
+                      onClick={() => void handleFetchGooglePlacePhoto(!formData.logoUrl.trim() && !formData.coverUrl.trim())}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-bold transition cursor-pointer"
+                    >
+                      {isFetchingPlacePhoto ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Compass className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {isFetchingPlacePhoto ? 'Buscando no Google...' : 'Buscar Foto do Google Place'}
+                      </span>
+                    </button>
+
+                    {(formData.photoUrl.trim() && (!formData.logoUrl.trim() || !formData.coverUrl.trim())) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            logoUrl: prev.logoUrl.trim() || prev.photoUrl.trim(),
+                            coverUrl: prev.coverUrl.trim() || prev.photoUrl.trim(),
+                          }))
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
+                      >
+                        Aplicar photo_url na Logo e Capa
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {placePhotoFeedback && (
+                  <div
+                    className={`text-[11px] font-semibold px-2.5 py-1.5 rounded-lg border ${
+                      placePhotoFeedback.type === 'success'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300'
+                    }`}
+                  >
+                    {placePhotoFeedback.text}
+                  </div>
+                )}
+              </div>
+
               <div>
                 <ImageUploadField
                   value={formData.logoUrl}
                   onChange={(url) => setFormData({ ...formData, logoUrl: url })}
                   label="Logomarca Oficial da Loja"
-                  helpText="Selecione do computador, cole uma URL ou utilize uma imagem quadrada (1:1)."
+                  helpText="Selecione do computador, cole uma URL ou puxe do Google Place acima."
                   aspectRatio="icon"
                 />
               </div>
@@ -732,7 +864,7 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
                   value={formData.coverUrl}
                   onChange={(url) => setFormData({ ...formData, coverUrl: url })}
                   label="Foto de Capa / Fachada da Loja"
-                  helpText="Imagem panorâmica de alta resolução exibida no topo da página e cartão da empresa."
+                  helpText="Imagem panorâmica exibida no topo da página e cartão da empresa."
                   aspectRatio="banner"
                 />
               </div>
@@ -741,8 +873,8 @@ export const AdminBusinessEditModal: React.FC<AdminBusinessEditModalProps> = ({
                 <ImageUploadField
                   value={formData.photoUrl}
                   onChange={(url) => setFormData({ ...formData, photoUrl: url })}
-                  label="Link da Foto Principal (Google Maps / photo_url)"
-                  helpText="Preenchido automaticamente nas importações do Google Maps e usado como fallback caso Logo ou Capa estejam vazios."
+                  label="Link da Foto Principal (Google Place / photo_url)"
+                  helpText="Preenchido automaticamente nas importações do Google Place e usado na Logomarca e Capa quando estiverem vazias."
                   aspectRatio="banner"
                 />
               </div>

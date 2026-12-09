@@ -529,6 +529,7 @@ export interface ResolvedGooglePlacePhoto {
   photoUrl?: string;
   photoAttributionName?: string;
   photoAttributionUri?: string;
+  quotaExceeded?: boolean;
 }
 
 // Place Photos (New): resolves direct CDN photoUri via skipHttpRedirect=true (never embeds API keys in persisted URLs)
@@ -541,13 +542,13 @@ export async function resolvePhotoFromPlacePhotosArray(
     return {};
   }
 
-  for (const photo of photos.slice(0, 2)) {
+  for (const photo of photos.slice(0, 5)) {
     const photoName = typeof (photo as any)?.name === 'string' ? (photo as any).name.trim() : '';
     if (!photoName) continue;
 
     try {
       const cleanName = photoName.replace(/^\/+/, '');
-      const mediaEndpoint = `https://places.googleapis.com/v1/${cleanName}/media?maxWidthPx=800&skipHttpRedirect=true`;
+      const mediaEndpoint = `https://places.googleapis.com/v1/${cleanName}/media?maxWidthPx=1200&skipHttpRedirect=true`;
       const response = await fetch(mediaEndpoint, {
         method: 'GET',
         headers: {
@@ -555,6 +556,12 @@ export async function resolvePhotoFromPlacePhotosArray(
           'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio',
         },
       });
+      if (response.status === 429) {
+        return { quotaExceeded: true };
+      }
+      if (response.status === 403 || response.status === 401) {
+        return {};
+      }
       if (!response.ok) continue;
 
       const data = (await response.json().catch(() => ({}))) as { photoUri?: string };
@@ -587,7 +594,12 @@ export async function resolvePhotoFromPlacePhotosArray(
 
 export async function fetchGooglePlacePhotoByPlaceId(
   googlePlaceId: string
-): Promise<{ success: boolean; photo?: ResolvedGooglePlacePhoto; error?: string }> {
+): Promise<{
+  success: boolean;
+  photo?: ResolvedGooglePlacePhoto;
+  quotaExceeded?: boolean;
+  error?: string;
+}> {
   const apiKey = resolveGoogleMapsApiKey();
   if (!apiKey) {
     return {
@@ -615,13 +627,23 @@ export async function fetchGooglePlacePhotoByPlaceId(
     );
     const detailsData = (await detailsRes.json().catch(() => ({}))) as any;
     if (!detailsRes.ok) {
+      const apiStatus = String(detailsData?.error?.status || '');
+      const quotaExceeded = detailsRes.status === 429 || apiStatus === 'RESOURCE_EXHAUSTED';
       return {
         success: false,
+        quotaExceeded,
         error: String(detailsData?.error?.message || `Google Maps Places API (${detailsRes.status})`),
       };
     }
 
     const resolved = await resolvePhotoFromPlacePhotosArray(detailsData?.photos, apiKey);
+    if (resolved.quotaExceeded) {
+      return {
+        success: false,
+        quotaExceeded: true,
+        error: 'Limite de cota da API do Google Maps atingido temporariamente.',
+      };
+    }
     if (!resolved.photoUrl) {
       return {
         success: false,
@@ -649,6 +671,10 @@ export async function lookupGooglePlaceLink(params: {
   googleMapsUri?: string;
   displayName?: string;
   formattedAddress?: string;
+  photoUrl?: string;
+  photoAttributionName?: string;
+  photoAttributionUri?: string;
+  quotaExceeded?: boolean;
   error?: string;
 }> {
   const apiKey = resolveGoogleMapsApiKey();
@@ -674,7 +700,7 @@ export async function lookupGooglePlaceLink(params: {
         'Content-Type': 'application/json',
         'X-Goog-Api-Key': apiKey,
         'X-Goog-FieldMask':
-          'places.id,places.displayName,places.googleMapsUri,places.formattedAddress,places.shortFormattedAddress',
+          'places.id,places.displayName,places.googleMapsUri,places.formattedAddress,places.shortFormattedAddress,places.photos',
         'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio',
       },
       body: JSON.stringify({
@@ -693,8 +719,11 @@ export async function lookupGooglePlaceLink(params: {
 
     const data = (await response.json().catch(() => ({}))) as any;
     if (!response.ok) {
+      const apiStatus = String(data?.error?.status || '');
+      const quotaExceeded = response.status === 429 || apiStatus === 'RESOURCE_EXHAUSTED';
       return {
         success: false,
+        quotaExceeded,
         error: String(data?.error?.message || `Google Maps Places API (${response.status})`),
       };
     }
@@ -740,12 +769,29 @@ export async function lookupGooglePlaceLink(params: {
       };
     }
 
+    let resolvedPhoto = await resolvePhotoFromPlacePhotosArray(bestPlace?.photos, apiKey);
+    if (!resolvedPhoto.photoUrl && !resolvedPhoto.quotaExceeded && googlePlaceId) {
+      const detailsFallback = await fetchGooglePlacePhotoByPlaceId(googlePlaceId);
+      if (detailsFallback.photo?.photoUrl) {
+        resolvedPhoto = detailsFallback.photo;
+      } else if (detailsFallback.quotaExceeded) {
+        resolvedPhoto = { quotaExceeded: true };
+      }
+    }
+
     return {
       success: true,
       ...(googlePlaceId ? { googlePlaceId } : {}),
       ...(googleMapsUri ? { googleMapsUri } : {}),
       ...(displayName ? { displayName } : {}),
       ...(formattedAddress ? { formattedAddress } : {}),
+      ...(resolvedPhoto.photoUrl ? { photoUrl: resolvedPhoto.photoUrl } : {}),
+      ...(resolvedPhoto.photoAttributionName
+        ? { photoAttributionName: resolvedPhoto.photoAttributionName }
+        : {}),
+      ...(resolvedPhoto.photoAttributionUri
+        ? { photoAttributionUri: resolvedPhoto.photoAttributionUri }
+        : {}),
     };
   } catch (err) {
     return {
@@ -753,6 +799,85 @@ export async function lookupGooglePlaceLink(params: {
       error: err instanceof Error ? err.message : 'Erro ao consultar Google Maps.',
     };
   }
+}
+
+export async function resolveGooglePlacePrimaryPhoto(params: {
+  googlePlaceId?: string;
+  name: string;
+  address?: string;
+  neighborhood?: string;
+  city?: string;
+}): Promise<{
+  success: boolean;
+  photoUrl?: string;
+  photoAttributionName?: string;
+  photoAttributionUri?: string;
+  googlePlaceId?: string;
+  googleMapsUri?: string;
+  quotaExceeded?: boolean;
+  error?: string;
+}> {
+  const cleanPlaceId = (params.googlePlaceId || '').trim();
+  if (cleanPlaceId) {
+    const byId = await fetchGooglePlacePhotoByPlaceId(cleanPlaceId);
+    if (byId.success && byId.photo?.photoUrl) {
+      return {
+        success: true,
+        photoUrl: byId.photo.photoUrl,
+        ...(byId.photo.photoAttributionName
+          ? { photoAttributionName: byId.photo.photoAttributionName }
+          : {}),
+        ...(byId.photo.photoAttributionUri
+          ? { photoAttributionUri: byId.photo.photoAttributionUri }
+          : {}),
+        googlePlaceId: cleanPlaceId,
+      };
+    }
+    if (byId.quotaExceeded) {
+      return {
+        success: false,
+        quotaExceeded: true,
+        error: byId.error,
+      };
+    }
+  }
+
+  const lookup = await lookupGooglePlaceLink({
+    name: params.name,
+    address: params.address,
+    neighborhood: params.neighborhood,
+    city: params.city,
+  });
+  if (lookup.quotaExceeded) {
+    return {
+      success: false,
+      quotaExceeded: true,
+      error: lookup.error,
+    };
+  }
+  if (!lookup.success || !lookup.photoUrl) {
+    return {
+      success: false,
+      ...(lookup.googlePlaceId ? { googlePlaceId: lookup.googlePlaceId } : {}),
+      ...(lookup.googleMapsUri ? { googleMapsUri: lookup.googleMapsUri } : {}),
+      error:
+        lookup.error ||
+        'Nenhuma foto pública encontrada para este estabelecimento no Google Place.',
+    };
+  }
+
+  return {
+    success: true,
+    photoUrl: lookup.photoUrl,
+    ...(lookup.photoAttributionName
+      ? { photoAttributionName: lookup.photoAttributionName }
+      : {}),
+    ...(lookup.photoAttributionUri
+      ? { photoAttributionUri: lookup.photoAttributionUri }
+      : {}),
+    ...(lookup.googlePlaceId ? { googlePlaceId: lookup.googlePlaceId } : {}),
+    ...(lookup.googleMapsUri ? { googleMapsUri: lookup.googleMapsUri } : {}),
+  };
 }
 
 export async function runGoogleMapsImportBatch(params: {
@@ -932,9 +1057,17 @@ export async function runGoogleMapsImportBatch(params: {
           ? String(place?.editorialSummary?.text || '').trim()
           : '';
 
-        const resolvedPhoto = fields.photo
+        let resolvedPhoto = fields.photo
           ? await resolvePhotoFromPlacePhotosArray(place?.photos, apiKey)
           : {};
+        if (fields.photo && !resolvedPhoto.photoUrl && !resolvedPhoto.quotaExceeded && googlePlaceId) {
+          const detailsPhoto = await fetchGooglePlacePhotoByPlaceId(googlePlaceId);
+          if (detailsPhoto.success && detailsPhoto.photo?.photoUrl) {
+            resolvedPhoto = detailsPhoto.photo;
+          } else if (detailsPhoto.quotaExceeded) {
+            quotaExceeded = true;
+          }
+        }
 
         const draft: DbGoogleMapsBusinessDraft = {
           id: `draft-gmp-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,

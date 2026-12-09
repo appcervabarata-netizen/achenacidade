@@ -1563,6 +1563,9 @@ export async function lookupGoogleMapsPlaceViaApi(
   googleMapsUri?: string;
   displayName?: string;
   formattedAddress?: string;
+  photoUrl?: string;
+  photoAttributionName?: string;
+  photoAttributionUri?: string;
   error?: string;
 }> {
   if (!token) return { success: false, error: 'Sessão não autenticada.' };
@@ -1590,6 +1593,9 @@ export async function lookupGoogleMapsPlaceViaApi(
       googleMapsUri: data.googleMapsUri,
       displayName: data.displayName,
       formattedAddress: data.formattedAddress,
+      photoUrl: data.photoUrl,
+      photoAttributionName: data.photoAttributionName,
+      photoAttributionUri: data.photoAttributionUri,
     };
   } catch (err) {
     return {
@@ -1598,4 +1604,118 @@ export async function lookupGoogleMapsPlaceViaApi(
     };
   }
 }
+
+export async function fetchBusinessGooglePlacePhotoViaApi(
+  token: string,
+  businessId: string,
+  params?: {
+    name?: string;
+    address?: string;
+    neighborhood?: string;
+    city?: string;
+    googlePlaceId?: string;
+    replaceExisting?: boolean;
+  }
+): Promise<{
+  success: boolean;
+  photoUrl?: string;
+  logoUrl?: string;
+  coverUrl?: string;
+  googlePlaceId?: string;
+  googleMapsUri?: string;
+  photoAttributionName?: string;
+  photoAttributionUri?: string;
+  businessUpdates?: Partial<Business>;
+  error?: string;
+}> {
+  if (!token) return { success: false, error: 'Sessão não autenticada.' };
+  try {
+    const res = await fetch(`/api/google-maps/businesses/${encodeURIComponent(businessId)}/fetch-photo`, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(params || {}),
+    });
+    const data = (await res.json()) as any;
+    if (!res.ok || !data.success) {
+      return {
+        success: false,
+        error: data.error || 'Não foi possível obter a imagem principal no Google Place.',
+      };
+    }
+    return {
+      success: true,
+      photoUrl: data.photoUrl,
+      logoUrl: data.logoUrl,
+      coverUrl: data.coverUrl,
+      googlePlaceId: data.googlePlaceId,
+      googleMapsUri: data.googleMapsUri,
+      photoAttributionName: data.photoAttributionName,
+      photoAttributionUri: data.photoAttributionUri,
+      businessUpdates: data.businessUpdates,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Erro de rede ao buscar imagem no Google Place.',
+    };
+  }
+}
+
+export async function backfillGoogleMapsPhotosViaApi(
+  token: string,
+  options?: {
+    includeDrafts?: boolean;
+    maxItems?: number;
+  }
+): Promise<{
+  success: boolean;
+  updatedBusinesses?: Array<Partial<Business> & { id: string }>;
+  updatedDraftsCount?: number;
+  checkedCount?: number;
+  failedCount?: number;
+  quotaExceeded?: boolean;
+  summary?: string;
+  error?: string;
+}> {
+  if (!token) return { success: false, error: 'Sessão administrativa ausente.' };
+  try {
+    const res = await fetch('/api/google-maps/businesses/backfill-photos', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(options || { includeDrafts: true, maxItems: 25 }),
+    });
+    const data = (await res.json()) as any;
+    if (!res.ok || !data.success) {
+      return {
+        success: false,
+        error: data.error || 'Não foi possível preencher as imagens pendentes do Google Place.',
+      };
+    }
+    return {
+      success: true,
+      updatedBusinesses: Array.isArray(data.updatedBusinesses) ? data.updatedBusinesses : [],
+      updatedDraftsCount: data.updatedDraftsCount || 0,
+      checkedCount: data.checkedCount || 0,
+      failedCount: data.failedCount || 0,
+      quotaExceeded: Boolean(data.quotaExceeded),
+      summary: data.summary,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Erro de rede ao atualizar fotos do Google Place.',
+    };
+  }
+}
+
 

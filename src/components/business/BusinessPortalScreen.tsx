@@ -20,7 +20,7 @@ import { cloneWeeklySchedule } from '../../utils/scheduleHelpers';
 import { getBusinessLogoUrl } from '../../utils/businessMedia';
 import { BusinessShareControls } from '../common/BusinessShareControls';
 import { normalizeGoogleMapsUri, resolveBusinessGoogleMapsUrl } from '../../utils/seoHelper';
-import { lookupGoogleMapsPlaceViaApi } from '../../utils/apiSync';
+import { fetchBusinessGooglePlacePhotoViaApi, lookupGoogleMapsPlaceViaApi } from '../../utils/apiSync';
 import serviceTechRepairImg from '../../assets/images/service_tech_repair_1794881238745.jpg';
 import servicePetGroomingImg from '../../assets/images/service_pet_grooming_1794881240613.jpg';
 import serviceCoffeeCateringImg from '../../assets/images/service_coffee_catering_1794881242678.jpg';
@@ -265,6 +265,7 @@ export const BusinessPortalScreen: React.FC = () => {
     googlePlaceId: '',
   });
   const [isLookingUpMaps, setIsLookingUpMaps] = useState(false);
+  const [isFetchingPlacePhoto, setIsFetchingPlacePhoto] = useState(false);
 
   // Password Edit State
   const [editPassword, setEditPassword] = useState('');
@@ -334,7 +335,7 @@ export const BusinessPortalScreen: React.FC = () => {
         email: activeBusiness.email || '',
         address: activeBusiness.address || '',
         neighborhood: activeBusiness.neighborhood || '',
-        logoUrl: activeBusiness.logoUrl || '',
+        logoUrl: activeBusiness.logoUrl || activeBusiness.photoUrl || activeBusiness.coverUrl || '',
         instagram: activeBusiness.instagram || '',
         facebook: activeBusiness.facebook || '',
         website: activeBusiness.website || '',
@@ -476,8 +477,8 @@ export const BusinessPortalScreen: React.FC = () => {
       neighborhood: editForm.neighborhood.trim(),
       openingHours: compiledHours,
       weeklySchedule: schedule,
-      logoUrl: editForm.logoUrl || activeBusiness.logoUrl,
-      coverUrl: editForm.logoUrl || activeBusiness.coverUrl,
+      logoUrl: editForm.logoUrl || activeBusiness.logoUrl || activeBusiness.photoUrl || '',
+      coverUrl: activeBusiness.coverUrl || editForm.logoUrl || activeBusiness.photoUrl || '',
       instagram: editForm.instagram.trim(),
       facebook: editForm.facebook.trim(),
       website: editForm.website.trim(),
@@ -515,9 +516,52 @@ export const BusinessPortalScreen: React.FC = () => {
       ...prev,
       ...(res.googleMapsUri ? { googleMapsUri: res.googleMapsUri } : {}),
       ...(res.googlePlaceId ? { googlePlaceId: res.googlePlaceId } : {}),
+      ...(res.photoUrl && !prev.logoUrl.trim() ? { logoUrl: res.photoUrl } : {}),
     }));
     setNotification({
-      text: 'Link da loja no Google Maps localizado! Clique em Salvar Perfil para gravar no banco de dados.',
+      text: res.photoUrl
+        ? 'Link do Google Maps e foto principal importados! Clique em Salvar Alterações para confirmar.'
+        : 'Link da loja no Google Maps localizado! Clique em Salvar Perfil para gravar no banco de dados.',
+      type: 'success',
+    });
+  };
+
+  const handleFetchGooglePlacePhotoForBusiness = async () => {
+    if (!activeBusiness || isFetchingPlacePhoto || !authSession.token) return;
+    setIsFetchingPlacePhoto(true);
+    const selectedCity = cities.find((c) => c.id === editForm.cityId);
+    const res = await fetchBusinessGooglePlacePhotoViaApi(authSession.token, activeBusiness.id, {
+      name: editForm.name.trim() || activeBusiness.name,
+      address: editForm.address.trim(),
+      neighborhood: editForm.neighborhood.trim(),
+      city: selectedCity ? `${selectedCity.name} - ${selectedCity.state}` : 'Alagoinhas - BA',
+      googlePlaceId: editForm.googlePlaceId.trim() || undefined,
+      replaceExisting: !editForm.logoUrl.trim(),
+    });
+    setIsFetchingPlacePhoto(false);
+    if (!res.success || !res.photoUrl) {
+      setNotification({
+        text: res.error || 'Não foi possível localizar imagem pública no Google Place para sua loja.',
+        type: 'error',
+      });
+      return;
+    }
+    const nextLogo = editForm.logoUrl.trim() || res.logoUrl || res.photoUrl;
+    setEditForm((prev) => ({
+      ...prev,
+      logoUrl: nextLogo,
+      ...(res.googleMapsUri && !prev.googleMapsUri.trim() ? { googleMapsUri: res.googleMapsUri } : {}),
+      ...(res.googlePlaceId && !prev.googlePlaceId.trim() ? { googlePlaceId: res.googlePlaceId } : {}),
+    }));
+    updateBusiness(activeBusiness.id, {
+      logoUrl: res.logoUrl || nextLogo,
+      coverUrl: res.coverUrl || res.photoUrl,
+      photoUrl: res.photoUrl,
+      ...(res.googlePlaceId && !activeBusiness.googlePlaceId ? { googlePlaceId: res.googlePlaceId } : {}),
+      ...(res.googleMapsUri && !activeBusiness.googleMapsUri ? { googleMapsUri: res.googleMapsUri } : {}),
+    });
+    setNotification({
+      text: 'Foto principal do Google Place aplicada na Logomarca e Capa com sucesso!',
       type: 'success',
     });
   };
@@ -2089,14 +2133,35 @@ export const BusinessPortalScreen: React.FC = () => {
             </div>
 
             {/* Upload Logomarca */}
-            <ImageUploadField
-              value={editForm.logoUrl || activeBusiness.logoUrl}
-              onChange={(url) => setEditForm({ ...editForm, logoUrl: url })}
-              label="Logomarca Oficial da Empresa"
-              helpText="Arraste uma imagem de logotipo do seu computador, selecione um arquivo ou escolha um exemplo pronto."
-              presetSamples={logoPresetSamples}
-              aspectRatio="icon"
-            />
+            <div className="space-y-2">
+              <ImageUploadField
+                value={editForm.logoUrl || activeBusiness.logoUrl || activeBusiness.photoUrl || ''}
+                onChange={(url) => setEditForm({ ...editForm, logoUrl: url })}
+                label="Logomarca Oficial da Empresa"
+                helpText="Arraste uma imagem de logotipo do seu computador, selecione um arquivo, puxe do Google Place ou escolha um exemplo pronto."
+                presetSamples={logoPresetSamples}
+                aspectRatio="icon"
+              />
+              {authSession.token && (
+                <button
+                  type="button"
+                  disabled={isFetchingPlacePhoto}
+                  onClick={() => void handleFetchGooglePlacePhotoForBusiness()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                >
+                  {isFetchingPlacePhoto ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Compass className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isFetchingPlacePhoto
+                      ? 'Buscando imagem no Google Place...'
+                      : 'Puxar Foto Principal do Google Place (Logo e Capa)'}
+                  </span>
+                </button>
+              )}
+            </div>
 
             {/* Informações Básicas */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

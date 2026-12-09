@@ -29,6 +29,7 @@ import type {
 } from '../../types';
 import {
   approveGoogleMapsDraftViaApi,
+  backfillGoogleMapsPhotosViaApi,
   deleteGoogleMapsDraftViaApi,
   fetchGoogleMapsDraftPhotoViaApi,
   fetchGoogleMapsDraftsViaApi,
@@ -104,7 +105,13 @@ export const AdminGoogleMapsDraftsTab: React.FC<AdminGoogleMapsDraftsTabProps> =
   onPendingCountChange,
   onNavigateToImporter,
 }) => {
-  const { authSession, categories, cities, registerApprovedBusinessesFromDrafts } = useDirectory();
+  const {
+    authSession,
+    categories,
+    cities,
+    registerApprovedBusinessesFromDrafts,
+    applyBusinessUpdatesBatch,
+  } = useDirectory();
   const token = authSession.token || '';
   const draftCols = useAdminTableColumns('admin_gmaps_drafts', DRAFT_TABLE_COLUMNS);
 
@@ -143,6 +150,7 @@ export const AdminGoogleMapsDraftsTab: React.FC<AdminGoogleMapsDraftsTabProps> =
   });
   const [savingAction, setSavingAction] = useState<'save' | 'save_and_approve' | null>(null);
   const [isFetchingPhoto, setIsFetchingPhoto] = useState(false);
+  const [isBackfillingPhotos, setIsBackfillingPhotos] = useState(false);
   const [isLookingUpMaps, setIsLookingUpMaps] = useState(false);
 
   // Delete Confirmation Modal State
@@ -297,12 +305,49 @@ export const AdminGoogleMapsDraftsTab: React.FC<AdminGoogleMapsDraftsTabProps> =
       city: editForm.cityName,
     });
     setIsLookingUpMaps(false);
-    if (!res.success || !res.googleMapsUri) {
+    if (!res.success || (!res.googleMapsUri && !res.photoUrl)) {
       onNotify(res.error || 'Não foi possível localizar o link da loja no Google Maps.');
       return;
     }
-    setEditForm((prev) => ({ ...prev, googleMapsUri: res.googleMapsUri || '' }));
-    onNotify('Link direto da loja no Google Maps localizado! Clique em Salvar para confirmar.');
+    setEditForm((prev) => ({
+      ...prev,
+      ...(res.googleMapsUri ? { googleMapsUri: res.googleMapsUri } : {}),
+      ...(res.photoUrl && !prev.photoUrl.trim() ? { photoUrl: res.photoUrl } : {}),
+    }));
+    onNotify(
+      res.photoUrl
+        ? 'Link e foto principal do Google Place localizados! Clique em Salvar para confirmar.'
+        : 'Link direto da loja no Google Maps localizado! Clique em Salvar para confirmar.'
+    );
+  };
+
+  const handleQuickFetchDraftPhoto = async (draft: GoogleMapsBusinessDraft) => {
+    if (!token || busyDraftId) return;
+    setBusyDraftId(draft.id);
+    const res = await fetchGoogleMapsDraftPhotoViaApi(token, draft.id);
+    setBusyDraftId(null);
+    if (!res.success || !res.draft?.photoUrl) {
+      onNotify(res.error || 'Nenhuma foto encontrada no Google Place para este rascunho.');
+      return;
+    }
+    setDrafts((prev) => prev.map((d) => (d.id === res.draft!.id ? res.draft! : d)));
+    onNotify(`Foto principal de "${draft.name}" obtida do Google Place!`);
+  };
+
+  const handleBackfillMissingPhotos = async () => {
+    if (!token || isBackfillingPhotos) return;
+    setIsBackfillingPhotos(true);
+    const res = await backfillGoogleMapsPhotosViaApi(token, { includeDrafts: true, maxItems: 25 });
+    setIsBackfillingPhotos(false);
+    if (!res.success) {
+      onNotify(res.error || 'Falha ao buscar fotos pendentes no Google Place.');
+      return;
+    }
+    if (res.updatedBusinesses && res.updatedBusinesses.length > 0) {
+      applyBusinessUpdatesBatch(res.updatedBusinesses);
+    }
+    onNotify(res.summary || 'Verificação de imagens no Google Place concluída.');
+    await loadPendingDrafts(page, true);
   };
 
   const submitEditModal = async (approveAfterSave: boolean) => {
@@ -397,6 +442,21 @@ export const AdminGoogleMapsDraftsTab: React.FC<AdminGoogleMapsDraftsTabProps> =
                 <span>Abrir Importador Maps</span>
               </button>
             )}
+
+            <button
+              type="button"
+              disabled={isBackfillingPhotos}
+              onClick={() => void handleBackfillMissingPhotos()}
+              className="px-4 min-h-[40px] rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/50 disabled:opacity-60 text-xs font-bold text-blue-700 dark:text-blue-300 transition flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+              title="Puxar imagem principal do Google Place para empresas e rascunhos sem foto"
+            >
+              {isBackfillingPhotos ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : (
+                <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{isBackfillingPhotos ? 'Buscando Fotos...' : 'Buscar Fotos Faltantes'}</span>
+            </button>
 
             <button
               type="button"
@@ -690,6 +750,20 @@ export const AdminGoogleMapsDraftsTab: React.FC<AdminGoogleMapsDraftsTabProps> =
                                 <span className={draft.photoUrl ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : ''}>
                                   {draft.photoUrl ? 'Com foto URL' : 'Sem foto'}
                                 </span>
+                                {!draft.photoUrl && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() => void handleQuickFetchDraftPhoto(draft)}
+                                      className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline font-semibold cursor-pointer disabled:opacity-50"
+                                    >
+                                      <ImageIcon className="w-3 h-3" />
+                                      <span>Buscar foto</span>
+                                    </button>
+                                  </>
+                                )}
                                 {draft.googleMapsUri && (
                                   <>
                                     <span aria-hidden="true">·</span>
@@ -868,6 +942,17 @@ export const AdminGoogleMapsDraftsTab: React.FC<AdminGoogleMapsDraftsTabProps> =
                           <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
                           {draft.rating.toFixed(1)}
                         </span>
+                      )}
+                      {!draft.photoUrl && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleQuickFetchDraftPhoto(draft)}
+                          className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-semibold hover:underline cursor-pointer disabled:opacity-50"
+                        >
+                          <ImageIcon className="w-3 h-3" />
+                          <span>Buscar foto</span>
+                        </button>
                       )}
                       {draft.googleMapsUri && (
                         <a
@@ -1146,7 +1231,7 @@ export const AdminGoogleMapsDraftsTab: React.FC<AdminGoogleMapsDraftsTabProps> =
               <div className="sm:col-span-2">
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                    URL da Foto / Logo (Link da Imagem)
+                    Foto Principal do Google Place (preenche Logomarca e Capa ao aprovar)
                   </label>
                   <button
                     type="button"

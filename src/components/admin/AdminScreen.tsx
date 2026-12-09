@@ -52,6 +52,8 @@ import {
   Send,
   MoreVertical,
   Share2,
+  Image as ImageIcon,
+  Loader2,
 } from 'lucide-react';
 import { AdSenseConfig, AdminTheme, Business, Plan, PlanBillingType, PlanCycleDiscounts, PlanVipTier } from '../../types';
 import { AdminBusinessEditModal } from './AdminBusinessEditModal';
@@ -75,6 +77,7 @@ import { extractAdSensePublisherId, extractAdSenseSlotId } from '../../utils/seo
 import { BusinessShareControls, shareBusinessDirectly } from '../common/BusinessShareControls';
 import { buildBusinessShareData } from '../../utils/businessShare';
 import {
+  backfillGoogleMapsPhotosViaApi,
   changeAdminPasswordViaApi,
   fetchAdminMercadoPagoConfigViaApi,
   fetchGoogleMapsDraftsViaApi,
@@ -141,6 +144,7 @@ export const AdminScreen: React.FC = () => {
     openModal,
     updateBusiness,
     deleteBusiness,
+    applyBusinessUpdatesBatch,
     products,
     services,
     storeProductCategories,
@@ -247,6 +251,7 @@ export const AdminScreen: React.FC = () => {
   const inviteCols = useAdminTableColumns('admin_invites', ADMIN_INVITE_COLUMNS);
   const txCols = useAdminTableColumns('admin_transactions', ADMIN_TRANSACTION_COLUMNS);
   const [adminToast, setAdminToast] = useState<string | null>(null);
+  const [isBackfillingBizPhotos, setIsBackfillingBizPhotos] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
 
   const showAdminToast = (message: string) => {
@@ -255,6 +260,24 @@ export const AdminScreen: React.FC = () => {
       window.clearTimeout(toastTimerRef.current);
     }
     toastTimerRef.current = window.setTimeout(() => setAdminToast(null), 3500);
+  };
+
+  const handleBackfillBusinessPhotos = async () => {
+    if (!authSession.token || isBackfillingBizPhotos) return;
+    setIsBackfillingBizPhotos(true);
+    const res = await backfillGoogleMapsPhotosViaApi(authSession.token, {
+      includeDrafts: true,
+      maxItems: 25,
+    });
+    setIsBackfillingBizPhotos(false);
+    if (!res.success) {
+      showAdminToast(res.error || 'Erro ao buscar imagens do Google Place.');
+      return;
+    }
+    if (res.updatedBusinesses && res.updatedBusinesses.length > 0) {
+      applyBusinessUpdatesBatch(res.updatedBusinesses);
+    }
+    showAdminToast(res.summary || 'Verificação de imagens do Google Place concluída.');
   };
 
   // In-UI ConfirmModal state (replaces window.confirm blocked in iframes)
@@ -2687,6 +2710,23 @@ export const AdminScreen: React.FC = () => {
                   <option value="inactive">Desativadas (ocultas)</option>
                   <option value="no_photo">Sem foto / logo</option>
                 </select>
+
+                <button
+                  type="button"
+                  disabled={isBackfillingBizPhotos}
+                  onClick={() => void handleBackfillBusinessPhotos()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 text-xs font-bold transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  title="Puxar imagem principal do Google Place para empresas sem Logomarca ou Capa"
+                >
+                  {isBackfillingBizPhotos ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <ImageIcon className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isBackfillingBizPhotos ? 'Buscando Fotos...' : 'Puxar Fotos do Google Place'}
+                  </span>
+                </button>
               </div>
             </div>
 

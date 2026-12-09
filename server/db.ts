@@ -984,9 +984,46 @@ export async function ensureDatabaseSchema(forceMigrate = false): Promise<boolea
                   AND d.google_place_id IS NOT NULL AND d.google_place_id <> ''
              THEN d.google_place_id
              ELSE b.google_place_id
+           END,
+           b.photo_url = CASE
+             WHEN (b.photo_url IS NULL OR b.photo_url = '')
+                  AND d.photo_url IS NOT NULL AND d.photo_url <> ''
+             THEN d.photo_url
+             ELSE b.photo_url
+           END,
+           b.logo_url = CASE
+             WHEN (b.logo_url IS NULL OR b.logo_url = '')
+                  AND COALESCE(NULLIF(b.photo_url, ''), NULLIF(d.photo_url, ''), NULLIF(b.cover_url, '')) IS NOT NULL
+             THEN COALESCE(NULLIF(b.photo_url, ''), NULLIF(d.photo_url, ''), NULLIF(b.cover_url, ''))
+             ELSE b.logo_url
+           END,
+           b.cover_url = CASE
+             WHEN (b.cover_url IS NULL OR b.cover_url = '')
+                  AND COALESCE(NULLIF(b.photo_url, ''), NULLIF(d.photo_url, ''), NULLIF(b.logo_url, '')) IS NOT NULL
+             THEN COALESCE(NULLIF(b.photo_url, ''), NULLIF(d.photo_url, ''), NULLIF(b.logo_url, ''))
+             ELSE b.cover_url
            END
          WHERE (b.google_maps_uri IS NULL OR b.google_maps_uri = '')
-            OR (b.google_place_id IS NULL OR b.google_place_id = '')`
+            OR (b.google_place_id IS NULL OR b.google_place_id = '')
+            OR (b.photo_url IS NULL OR b.photo_url = '')
+            OR (b.logo_url IS NULL OR b.logo_url = '')
+            OR (b.cover_url IS NULL OR b.cover_url = '')`
+      );
+      await conn.query(
+        `UPDATE businesses
+         SET
+           logo_url = CASE
+             WHEN (logo_url IS NULL OR logo_url = '') AND (photo_url IS NOT NULL AND photo_url <> '')
+             THEN photo_url
+             ELSE logo_url
+           END,
+           cover_url = CASE
+             WHEN (cover_url IS NULL OR cover_url = '') AND (photo_url IS NOT NULL AND photo_url <> '')
+             THEN photo_url
+             ELSE cover_url
+           END
+         WHERE (photo_url IS NOT NULL AND photo_url <> '')
+           AND ((logo_url IS NULL OR logo_url = '') OR (cover_url IS NULL OR cover_url = ''))`
       );
 
       schemaInitialized = true;
@@ -1111,8 +1148,10 @@ export async function readAllDirectoryData(connOrPool?: Pool | PoolConnection): 
       neighborhood: r.neighborhood || '',
       ...(r.opening_hours ? { openingHours: r.opening_hours } : {}),
       ...(r.weekly_schedule ? { weeklySchedule: parseJsonColumn(r.weekly_schedule, undefined) } : {}),
-      logoUrl: r.logo_url || r.photo_url || '',
-      ...(r.cover_url || r.photo_url ? { coverUrl: r.cover_url || r.photo_url } : {}),
+      logoUrl: r.logo_url || r.photo_url || r.cover_url || '',
+      ...(r.cover_url || r.photo_url || r.logo_url
+        ? { coverUrl: r.cover_url || r.photo_url || r.logo_url }
+        : {}),
       ...(r.photo_url ? { photoUrl: r.photo_url } : {}),
       ...(r.instagram ? { instagram: r.instagram } : {}),
       ...(r.facebook ? { facebook: r.facebook } : {}),
@@ -1324,8 +1363,8 @@ export async function replaceCollectionInConn(conn: PoolConnection, collection: 
             b.neighborhood || '',
             b.openingHours || null,
             b.weeklySchedule ? JSON.stringify(b.weeklySchedule) : null,
-            b.logoUrl || b.photoUrl || '',
-            b.coverUrl || b.photoUrl || null,
+            b.logoUrl || b.photoUrl || b.coverUrl || '',
+            b.coverUrl || b.photoUrl || b.logoUrl || null,
             b.photoUrl || null,
             b.instagram || null,
             b.facebook || null,
@@ -1825,8 +1864,8 @@ export async function upsertEntity(resource: string, item: any): Promise<void> {
             item.neighborhood || '',
             item.openingHours || null,
             item.weeklySchedule ? JSON.stringify(item.weeklySchedule) : null,
-            item.logoUrl || item.photoUrl || '',
-            item.coverUrl || item.photoUrl || null,
+            item.logoUrl || item.photoUrl || item.coverUrl || '',
+            item.coverUrl || item.photoUrl || item.logoUrl || null,
             item.photoUrl || null,
             item.instagram || null,
             item.facebook || null,
